@@ -1,37 +1,53 @@
 # OpenArm π Control
 
-π0.5视觉策略到OpenArm真机执行的控制模块与协作源码。
+π0.5视觉策略到OpenArm真机运动的控制模块。
 
-## 模块
+```text
+src/openarm_control/
+├── sensing/       # 双相机、观测快照和状态
+├── policy/        # π客户端、动作缓冲和预测时效
+├── motion/        # 坐标变换、IK、连续轨迹和几何检查
+├── servo/         # 伺服计算、重力补偿和MIT编码
+├── hardware/      # CAN、反馈接收和独立看门狗
+├── runtime/       # 抓取任务、运行所有者和生命周期
+├── recording/     # 日志、录像和MuJoCo回放
+├── simulation/    # 假设备与离线装配
+└── validation/    # 冻结依赖校验
+config/            # 任务配置、基线清单和实时配置
+tests/            # 单元测试（另含integration子目录）
+vendor/            # 保留原字节及哈希的冻结底层依赖
+docs/              # 当前状态和模块接口
+```
 
-| 模块 | 当前源码（robot/pi_left_continuous_policy） |
-|---|---|
-| 观测与状态 | camera_source.py、observations.py |
-| π推理与动作调度 | active_policy.py、async_worker.py、fresh_buffer.py |
-| IK与连续轨迹 | cartesian_reference.py、p1_reference.py、scoped_references.py |
-| 伺服与承载补偿 | runtime_core.py、continuous_support.py、encode_only.py |
-| CAN与实时反馈 | native_can.py、feedback_receive.py、native_watchdog.py |
-| 任务与运行管理 | grasp_task.py、active_runtime.py、runtime_owner.py |
-| 记录与回放 | execution_journal.py、video_recording.py、render_recorded_pi_pose.py |
+协作从对应模块目录进入。测试与运行源码分开；历史分析、测量、一次性许可和旧验收脚本已从当前版本移除，首版文件仍保留在Git历史中。
 
-当前保留源码原目录和导入关系，模块划分用于分工导航。底层冻结依赖放在robot下的原相对路径，95项文件已按baseline_manifest.json逐项核对哈希。
+## 开发与检查
 
-## 当前进展
+```bash
+python -m pip install -e .
+python -m unittest discover -s tests -p 'test_*.py'
+python -m openarm_control --help
+python -m openarm_control verify-baseline --robot-root vendor/frozen_robot
+```
 
-截至2026-11-03最新带电运行，定位完成，π接近运行30.896秒、132次响应、581拍动作。随后MIT反馈未收齐触发停用，八轴停用确认；夹持、抬升尚未开始。原始策略目标与IK参考均有回退，连续运行反馈与时序问题仍在处理。
+6份单元测试文件中的79项检查通过，95项冻结依赖校验通过。单元测试使用数学模型、内存图像和本地协议夹具，不访问CAN。集成测试说明见[tests/README.md](tests/README.md)。
 
-本仓库初始内容来自Windows本地源码副本。2026-11-04整理时机器人SSH及AutoDL不可用，未做新的远端部署验证。IMPORT_STATUS.json记录依赖核对结果。docs/history保留历史记录，其中本机绝对链接仅用于来源追溯。
+## 运行入口
 
-## 部署依赖
+统一入口为openarm-control或python -m openarm_control：
 
-现有运行入口仍使用Ubuntu部署路径、外部机器人模型/场景资源、CAN SDK、相机依赖及独立策略客户端环境。baseline_manifest.json中的robot_root指向原部署。该源码导入保留原控制方法和参数；新机器部署需提供这些资源并核对运行配置。模型训练和GPU推理在AutoDL OpenPI项目执行；此仓库存放机器人侧控制模块。
+- verify-baseline：冻结源码与历史验收校验。
+- preflight-can-readonly：只读CAN状态查询。
+- prepare-task-runtime：绑定任务、姿态和模型审查结果。
+- run-task-runtime：凭具体准备和授权执行一次任务。
+- save-videos：单独保存当前视频。
 
-## 协作约定
+重组后的准备过程按新路径绑定全部包内源码。部署本版本时重新生成准备文件；原部署及旧准备记录保留在原位置。控制算法、坐标映射、增益、输出预算和时效参数沿用原实现。
 
-- 每项工作使用独立分支，通过PR说明行为变化和验证结果。
-- Issue记录负责人、目标、当前证据与完成条件。
-- 接口约定包括坐标系、单位、关节顺序、来源时间戳、有效期及停止/保持语义；修改时同步上下游。
-- CAN保持唯一发送所有者。离线测试与真机运行入口分别使用。
-- 日常视频覆盖latest；训练示教独立保存。权重、数据集、运行日志、录像及访问凭据不纳入源码仓库。
+## 当前状态与部署依赖
 
-测试文件以test_*.py、verify_*.py组织，部分需要原部署依赖；源码语法检查已通过。真机运行沿用已有准备、授权及现场操作流程。
+最新真机记录为2026-11-03：定位完成，π接近30.896秒、132次响应、581拍动作，随后MIT反馈未收齐停用，八轴停用确认；抓取和抬升未完成。方向适配、反馈与时序仍在处理，见[当前状态](docs/status.md)。
+
+机器人运行环境为Ubuntu，仍需原CAN SDK、相机接口、机器人模型/场景及独立π客户端环境。config/baseline_manifest.json保留原robot_root；vendor提供95项冻结文件用于校验和追溯，完整现场资源由部署环境提供。GPU推理与训练在AutoDL OpenPI项目执行。
+
+模块接口与分工见[架构说明](docs/architecture.md)。权重、数据集、现场授权、运行日志和录像不提交到源码仓库。

@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "openarm-pi-control"
+version = "0.1.0"
+description = "OpenArm observation, pi policy, motion, servo and CAN control modules"
+requires-python = ">=3.10"
+dependencies = ["numpy", "scipy", "mujoco"]
+
+[project.optional-dependencies]
+video = ["opencv-python"]
+
+[project.scripts]
+openarm-control = "openarm_control.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

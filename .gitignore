@@ -11,3 +11,7 @@ checkpoints/
 datasets/
 *.mp4
 *.zip
+
+build/
+dist/
+*.egg-info/

@@ -1,2 +1,3 @@
-# Preserve byte hashes of frozen controller dependencies across platforms.
-* -text
+* text eol=lf
+vendor/** -text
+config/** -text
