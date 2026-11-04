@@ -1,0 +1,7 @@
+{
+  "source": "local working copy; robot SSH unavailable",
+  "files": 279,
+  "frozen_files_expected": 95,
+  "frozen_files_missing": [],
+  "hardware_execution": false
+}

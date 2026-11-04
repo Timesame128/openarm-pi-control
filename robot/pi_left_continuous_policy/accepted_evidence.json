@@ -1,0 +1,32 @@
+{
+  "passed": true,
+  "scope": "supervised_three_step_live_checkpoint_bounded_loop_with_return_not_autonomous_grasp",
+  "checkpoint_actions_qualified": 3,
+  "plan_sha256": "1f9aec0c824fd0867950957ffefba62a6ab4bced464087752008e00829d3442c",
+  "raw_summary_sha256": "4e659baa9af4f8e61cd50fdd857477115a308f64c306cec8da16cc2af6eb8678",
+  "onsite_accepted": true,
+  "return_completed": true,
+  "gripper_stowed": true,
+  "all_eight_disabled": true,
+  "j2_actual_span_deg": 0.02185693885446026,
+  "maximum_start_interval_ms": 60.237320023588836,
+  "return_maximum_error_deg": 0.04371387770892052,
+  "observer_raw_summary_passed": false,
+  "unexecuted_rejections_preserved": [
+    {
+      "sequence": 98,
+      "rejection_reason": [
+        "observation_expired"
+      ],
+      "error": null
+    },
+    {
+      "sequence": 269,
+      "rejection_reason": null,
+      "error": "ValueError('No shared acceleration headroom; planner must reject before execution')"
+    }
+  ],
+  "full_autonomous_grasp_qualified": false,
+  "policy_triggered_gripper_full_stroke_verified": false,
+  "no_automatic_retry": true
+}

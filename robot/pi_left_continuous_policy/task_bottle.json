@@ -1,0 +1,10 @@
+{
+  "schema": "pi05_task_configuration_v1",
+  "name": "red_plastic_bottle",
+  "prompt": "Pick up the red plastic bottle and hold it steadily.",
+  "maximum_policy_s": 120.0,
+  "maximum_requests": 3600,
+  "maximum_total_s": 600.0,
+  "gripper_mode": "pick_bottle",
+  "finish_behavior": "return_to_start"
+}
