@@ -1,0 +1,18 @@
+nodes:
+
+- id: follower-right
+  build: pip install -e nodes/dora-openarm
+  path: dora-openarm
+
+  args: >-
+    --side right
+    --can-interface can0
+    --config openarm_cell_higher_pd_zero_offset
+    --start-on-startup
+
+  inputs:
+    request_position: dora/timer/millis/100
+
+  outputs:
+    - position
+    - status

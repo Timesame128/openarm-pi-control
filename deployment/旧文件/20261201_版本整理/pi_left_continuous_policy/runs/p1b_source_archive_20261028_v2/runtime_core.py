@@ -1,0 +1,77 @@
+"""P0.4b 冷启动至持续编码的纯计算桥。仍无设备或发送接口。"""
+import numpy as np
+
+from encode_only import EncodeOnlyOwner
+
+
+class RuntimeActuationCore(EncodeOnlyOwner):
+    def __init__(self,modules,model,row,dynamics,*,runtime_scope=None,model_guard=None):
+        self.runtime_scope=runtime_scope;self.model_guard=model_guard
+        if runtime_scope is not None:
+            if model_guard is None:raise ValueError('Scoped runtime requires the model guard')
+            modules=dict(modules,plan=runtime_scope.bind_plan(modules['plan']))
+        home=np.asarray(modules['plan']['home_raw'],float)
+        row=dict(row,desired=home.tolist(),wire_raw=home.tolist(),ff_nm=[0.]*8)
+        super().__init__(modules,model,row,home[:7],dynamics,persistent_gripper=True,runtime_scope=runtime_scope)
+        self.support_ready=False;self.handoff=None
+
+    def review_reference(self,sample,row,desired,gravity):
+        if self.runtime_scope is None:return None
+        if sample.get('session')!=self.session:raise ValueError('Foreign scoped reference session')
+        if sample['source_kind']=='action_shadow':
+            generation=row['feedback'].get('generation')
+            if type(generation) is not int or generation<1 or sample.get('observation_generation')!=generation:
+                raise ValueError('Policy generation differs from active owner')
+        return self.model_guard.review(sample,row,desired,gripper_velocity=self.gripper.velocity)
+
+    def startup_ready(self,state,recent):
+        if self.runtime_scope is None:return True
+        return self.arrival_ok(state,recent)
+
+    def arrival_ok(self,state,recent):
+        if self.runtime_scope is None:return True
+        q=np.asarray(state['qpos_rad']);goal=np.asarray(self.plan['home_raw'])
+        if len(recent)<10:return False
+        values=np.asarray([x['qpos_rad'] for x in recent])
+        return bool(np.max(np.abs(q[:7]-goal[:7]))<=.003 and
+            np.max(np.ptp(values[:,:7],axis=0))<=2*25/65535+1e-10 and
+            self.joint2.stable(goal,state,values))
+
+    def gain_arrays(self,age):
+        ramp=self.core.smooth(age/2.) if age<8. else 1.
+        return self.core.KP*ramp,self.core.KD*ramp
+
+    def command_candidates(self,desired,gravity,age,q,moving):
+        if age<8.:
+            # 与冻结Mission._tick相同的承载公式。J2/夹爪随后独立处理，
+            # 不把模型重力上限提升到更大的请求预算。
+            alpha=self.core.smooth((age-2.)/2.)
+            bias=alpha*(1-self.core.smooth((age-4.)/4.))
+            limits=np.minimum(self.core.BUDGET,2.95)
+            ff=np.clip(.65*gravity,-limits,limits)*alpha;ff[7]=0.
+            home_gravity=self.dynamics.gravity(self.plan['home_raw'])
+            wire=desired-bias*np.clip(.65*home_gravity,-limits,limits)/self.core.KP
+        elif not self.support_ready:
+            # 继承最后一次输出和一直保持的参考，不重新锚定到承载偏差中的q。
+            axes=self.bridge.trim_axes.copy()
+            self.bridge=self.m['deployment_bridge'].DeploymentBridge(
+                desired,self.last_wire,gravity,self.last_ff,age,trim_axes=axes)
+            wire=self.last_wire.copy();ff=self.last_ff.copy();self.support_ready=True
+            self.handoff=dict(age_s=age,wire_inherited=True,feedforward_inherited=True,
+                              joint2_state_preserved=True,gripper_state_preserved=True,
+                              reference_rebased_to_feedback=False)
+        else:wire,ff=self.bridge.update(desired,gravity,age,q,moving,self.last_limited)
+        wire[1],direction=self.joint2.command(desired,q,age,self.last_limited)
+        ff[1]=0.
+        return wire,ff,direction
+
+    def preload(self,state):
+        """停用状态下预装载零增益。返回审计字节，不调用enable或send。"""
+        home=np.asarray(self.plan['home_raw'],float)
+        self.guard.feedback_ok(state,home,False)
+        encoded=self.guard.encode_vector(home,np.array(state['qpos_rad']),np.array(state['qvel_rad_s']),
+            np.zeros(8),np.zeros(8),np.zeros(8),0.)
+        return [dict(motor_id=i+1,can_id=int(p['packet'].send_can_id),
+            payload_hex=bytes(p['packet'].data).hex(),decoded_kp=float(p['kp']),
+            decoded_kd=float(p['kd']),nominal_nm=float(p['nominal']),wire_requested_rad=float(p['wire_q']))
+            for i,p in enumerate(encoded)]

@@ -1,0 +1,179 @@
+nodes:
+
+  # ==========================================================
+  # Data Collection UI
+  # ==========================================================
+
+  - id: ui
+    build: pip install -e nodes/dora-openarm-data-collection-ui
+    path: dora-openarm-data-collection-ui
+
+    env:
+      METADATA_FILE: "metadata_keyboard_real.yaml"
+
+    inputs:
+      tick: dora/timer/secs/1
+      arm_status_right: follower-right/status
+
+    outputs:
+      - command
+      - arm_command
+
+
+  # ==========================================================
+  # Real OpenArm - Right arm
+  #
+  # IMPORTANT:
+  # Same verified control configuration as
+  # dataflow-keyboard-real-smooth.yaml
+  # ==========================================================
+
+  - id: follower-right
+    build: pip install -e nodes/dora-openarm
+    path: dora-openarm
+
+    args: >-
+      --side right
+      --can-interface can0
+      --config openarm_cell_higher_pd_zero_offset
+      --start-on-startup
+      --gravity-compensation
+      --gravity-scale 0.65
+      --gravity-model lib/openarm_mujoco/v2/openarm_bimanual.xml
+
+    inputs:
+
+      # 10 Hz real joint-position feedback
+      request_position: dora/timer/millis/100
+
+      # 1 Hz full state for smoother diagnostics
+      request_state: dora/timer/millis/1000
+
+      # ONLY smoother output reaches the robot
+      move_position: smoother/move_position_right
+
+    outputs:
+      - position
+      - state
+      - status
+
+
+  # ==========================================================
+  # FK
+  #
+  # Real qpos -> real end-effector pose
+  # ==========================================================
+
+  - id: fk
+    build: pip install -e nodes/dora-openarm-kinematics
+    path: dora-openarm-fk
+
+    args: "--mode right"
+
+    inputs:
+      position_right: follower-right/position
+
+    outputs:
+      - pose_right
+      - status
+
+
+  # ==========================================================
+  # IK
+  #
+  # Cartesian target -> physical qpos target
+  # ==========================================================
+
+  - id: ik
+    build: pip install -e nodes/dora-openarm-kinematics
+    path: dora-openarm-ik
+
+    args: "--mode right --tick-hz 250 --limit-velocity"
+
+    inputs:
+      target_right: keyboard/target_right
+      position_right: follower-right/position
+
+    outputs:
+      - position_right
+      - position_left
+      - status
+
+
+  # ==========================================================
+  # Keyboard
+  #
+  # Outputs physical desired qpos.
+  # It does NOT contain gravity / J4 motor trim.
+  # ==========================================================
+
+  - id: keyboard
+    build: pip install -e nodes/dora-openarm-keyboard
+    path: dora-openarm-keyboard
+
+    inputs:
+      initial_pose: fk/pose_right
+      current_position: follower-right/position
+      ik_position_right: ik/position_right
+
+    outputs:
+      - target_right
+      - move_position_right
+
+
+  # ==========================================================
+  # Smoother
+  #
+  # Keyboard desired qpos -> 50 Hz smooth physical trajectory
+  # ==========================================================
+
+  - id: smoother
+    build: pip install -e nodes/dora-openarm-smoother
+    path: dora-openarm-smoother
+
+    inputs:
+      current_position: follower-right/position
+      state: follower-right/state
+      target_position: keyboard/move_position_right
+      tick: dora/timer/millis/20
+
+    outputs:
+      - move_position_right
+      - status
+
+
+  # ==========================================================
+  # Dataset Recorder
+  #
+  # action:
+  #   smoother/move_position_right
+  #
+  # observation:
+  #   follower-right/position
+  #
+  # IMPORTANT:
+  # Gravity compensation and J4 trim are NOT recorded as action.
+  #
+  # NO CAMERA YET.
+  # ==========================================================
+
+  - id: recorder
+    build: pip install -e nodes/dora-openarm-dataset-recorder
+    path: dora-openarm-dataset-recorder
+
+    env:
+      METADATA_FILE: "metadata_keyboard_real.yaml"
+      DIRECTORY: "../datasets/keyboard_real_data"
+      NAME: "right_arm_smooth_smoke_test"
+      OPERATION_TYPE: "teleop"
+
+    inputs:
+
+      # UI controls episode start / success / fail / cancel
+      command: ui/command
+
+      # 50 Hz physical desired trajectory
+      arm_right_action: smoother/move_position_right
+
+      # 10 Hz real robot qpos
+      arm_right_observation: follower-right/position

@@ -1,0 +1,11 @@
+nodes:
+
+- id: test
+  build: pip install -e nodes/dora-openarm-quitter
+  path: dora-openarm-quitter
+
+  inputs:
+    tick: dora/timer/millis/500
+
+  outputs:
+    - tick

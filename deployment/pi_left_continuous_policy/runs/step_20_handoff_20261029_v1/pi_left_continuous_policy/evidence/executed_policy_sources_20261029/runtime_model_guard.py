@@ -1,0 +1,90 @@
+"""P1b pre-encoding model certificate for the complete NEXT100ms window."""
+import time
+import numpy as np
+
+from p1_review import geom_radii,tube_clearance,REQUIRED,load_at
+from scoped_references import polynomial_value
+
+
+def range_times(coeff,duration,order=0):
+    times={0.,float(duration)}
+    coeff=np.asarray(coeff)
+    if coeff.shape[1]<=3:
+        if order==0 and coeff.shape[1]==3:
+            for row in coeff:
+                if abs(row[2])>1e-15:
+                    t=-row[1]/(2*row[2])
+                    if 0<t<duration:times.add(float(t))
+        return sorted(times)
+    for row in np.asarray(coeff):
+        derivative=np.polynomial.polynomial.polyder(row,m=order+1)
+        if len(derivative)>1:
+            for root in np.polynomial.polynomial.polyroots(derivative):
+                if abs(root.imag)<1e-8 and 0<root.real<duration:times.add(float(root.real))
+    return sorted(times)
+
+
+class RuntimeModelGuard:
+    def __init__(self,modules,g,dynamics,scope,residual):
+        self.modules=modules;self.g=g;self.dynamics=dynamics;self.scope=scope;self.radii=geom_radii(g)
+        self.residual=np.asarray(residual,float);self.cycles=0;self.maximum_cpu_ms=0.
+        self.minimum={k:10. for k in REQUIRED};self.peak_load=np.zeros(7)
+    def review(self,sample,row,desired,*,gripper_velocity=0.):
+        began=time.perf_counter();scope=self.scope
+        if sample.get('scope_sha256')!=scope.sha256:raise ValueError('Reference not bound to runtime scope')
+        q=np.asarray(sample['q']);v=np.asarray(sample['velocity'])
+        windows=sample.get('polynomial_window',[dict(duration_s=.1,coefficients=q[:,None].tolist())])
+        if abs(sum(w['duration_s'] for w in windows)-.1)>1e-9:raise ValueError('Incomplete future100ms review window')
+        minimum={k:10. for k in REQUIRED};peak=np.zeros(7);offset=0.;previous=None;pieces=[]
+        for w in windows:
+            duration=float(w['duration_s']);coeff=np.asarray(w['coefficients'],float)
+            if duration<=0 or coeff.ndim!=2 or coeff.shape[0]!=7 or not 1<=coeff.shape[1]<=6 or not np.isfinite(coeff).all():raise ValueError('Invalid future polynomial')
+            if previous is None:
+                if np.max(np.abs(polynomial_value(coeff,0)-q))>1e-10 or np.max(np.abs(polynomial_value(coeff,0,1)-v))>1e-10:raise ValueError('Sample differs from future polynomial')
+            elif any(np.max(np.abs(polynomial_value(coeff,0,order)-previous[order]))>1e-9 for order in (0,1)):
+                raise ValueError('Future polynomial is discontinuous')
+            previous=[polynomial_value(coeff,duration,order) for order in (0,1)]
+            values=np.array([polynomial_value(coeff,t) for t in range_times(coeff,duration)])
+            if np.any(values<scope.lower-1e-10) or np.any(values>scope.upper+1e-10):raise ValueError('Future reference outside scoped corridor')
+            for order,limit in [(1,scope.speed),(2,scope.acceleration)]:
+                peak_derivative=np.max(np.abs([polynomial_value(coeff,t,order) for t in range_times(coeff,duration,order)]),axis=0)
+                if np.any(peak_derivative>limit+1e-9):raise ValueError('Future reference speed/acceleration exceeds plan')
+            pieces.append(dict(start=offset,end=offset+duration,coeff=coeff,
+                position_times=range_times(coeff,duration),velocity_times=range_times(coeff,duration,1)))
+            # Nominal inverse-dynamics samples include each piece boundary,
+            # midpoint and acceleration extrema; they are not a physical bound.
+            for t in sorted(set([0.,duration/2,duration]+range_times(coeff,duration,2))):
+                point=dict(q=np.r_[polynomial_value(coeff,t),desired[7]],v=np.r_[polynomial_value(coeff,t,1),gripper_velocity],a=np.r_[polynomial_value(coeff,t,2),0.])
+                _,load=load_at(self.dynamics,point);peak=np.maximum(peak,np.abs(load))
+            offset+=duration
+        budget=np.asarray(self.modules['plan']['command_budget_nm'])[:7]
+        if (np.any(peak>self.modules['execution_core'].BUDGET[:7]) or peak[1]>.85*budget[1] or np.any(peak+self.residual>.85*budget)):
+            raise ValueError('Future model load/residual reserve exceeded')
+        # Always FOUR geometric boxes for the whole window, including braking
+        # with seven distinct joint stop times. All piece boundaries/extrema
+        # enter each box; merging does not leave any interval unchecked.
+        for start,end in zip(np.linspace(0,.1,5)[:-1],np.linspace(0,.1,5)[1:]):
+            center=(start+end)/2;p=next(p for p in pieces if p['start']-1e-10<=center<=p['end']+1e-10)
+            mid=polynomial_value(p['coeff'],center-p['start']);positions=[];speeds=[]
+            for p in pieces:
+                left=max(start,p['start']);right=min(end,p['end'])
+                if left>right+1e-12:continue
+                for key,order,dest in [('position_times',0,positions),('velocity_times',1,speeds)]:
+                    times=[left-p['start'],right-p['start']]+[t for t in p[key] if left-p['start']<=t<=right-p['start']]
+                    dest.extend(polynomial_value(p['coeff'],t,order) for t in times)
+            deviation=np.max(np.abs(np.asarray(positions)-mid),axis=0);velocities=np.max(np.abs(speeds),axis=0)
+            reaction_v=np.minimum(scope.speed,velocities+scope.acceleration*.1)
+            stopping=reaction_v*.1+reaction_v**2/(2*scope.acceleration)
+            errors=np.repeat(np.deg2rad(.75),7);errors[1]=.005
+            jaw_delta=.03+.025*end+.025*.1+.025**2/(2*.05)
+            self.g.set_q(mid,desired[7]);bound=tube_clearance(self.g,self.radii,np.r_[deviation+errors+stopping,jaw_delta])
+            for k in minimum:minimum[k]=min(minimum[k],bound[k])
+            if any(bound[k]<REQUIRED[k]+scope.value['extra_model_clearance_m'] for k in REQUIRED):raise ValueError('Future swept/braking model collision bound: '+repr(bound))
+        self.cycles+=1;self.peak_load=np.maximum(self.peak_load,peak)
+        for k in self.minimum:self.minimum[k]=min(self.minimum[k],minimum[k])
+        elapsed=(time.perf_counter()-began)*1000;self.maximum_cpu_ms=max(self.maximum_cpu_ms,elapsed)
+        return dict(passed=True,scope_sha256=scope.sha256,full_future_window_s=.1,
+            geometry_box_certificates=4,polynomial_pieces=len(pieces),
+            extra_model_clearance_m=scope.value['extra_model_clearance_m'],
+            lower_bounds_m=minimum,peak_nominal_inverse_dynamics_nm=peak.tolist(),cpu_ms=elapsed,
+            physical_tracking_or_stop_qualified=False,historical_residual_is_not_a_validated_physical_bound=True)

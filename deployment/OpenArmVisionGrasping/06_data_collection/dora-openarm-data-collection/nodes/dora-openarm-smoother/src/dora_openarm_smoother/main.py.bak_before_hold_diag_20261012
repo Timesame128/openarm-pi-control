@@ -1,0 +1,444 @@
+import math
+
+import dora
+import numpy as np
+import pyarrow as pa
+
+
+# ============================================================
+# Safe first-test parameters
+# ============================================================
+
+RATE_HZ = 50.0
+DT = 1.0 / RATE_HZ
+
+# J1 ~ J7
+MAX_VEL_DEG_S = 2.0
+MAX_ACC_DEG_S2 = 8.0
+
+# Gripper J8 can be a little faster
+GRIPPER_MAX_VEL_DEG_S = 10.0
+GRIPPER_MAX_ACC_DEG_S2 = 40.0
+
+POSITION_EPS_DEG = 0.005
+VELOCITY_EPS_DEG_S = 0.01
+
+
+QPOS_TYPE = pa.struct(
+    {
+        "qpos": pa.list_(pa.float32())
+    }
+)
+
+
+def extract_qpos(value):
+    """Extract qpos[8] from Dora Arrow input."""
+    try:
+        if pa.types.is_struct(value.type):
+            values = value.field("qpos")[0].values
+            q = np.asarray(
+                values,
+                dtype=np.float64,
+            )
+        else:
+            q = np.asarray(
+                value,
+                dtype=np.float64,
+            )
+
+        q = q.reshape(-1)
+
+        if q.shape != (8,):
+            return None
+
+        if not np.all(np.isfinite(q)):
+            return None
+
+        return q
+
+    except Exception:
+        return None
+
+
+def build_qpos_output(q):
+    """Build Dora qpos struct."""
+    return pa.array(
+        [
+            {
+                "qpos": np.asarray(
+                    q,
+                    dtype=np.float32,
+                ).tolist()
+            }
+        ],
+        type=QPOS_TYPE,
+    )
+
+
+def main():
+    node = dora.Node()
+
+    node.send_output(
+        "status",
+        pa.array(["ready"]),
+    )
+
+    # --------------------------------------------------------
+    # Runtime state
+    # --------------------------------------------------------
+
+    current_command = None
+    latest_actual = None
+    target = None
+
+    velocity = np.zeros(
+        8,
+        dtype=np.float64,
+    )
+
+    # --------------------------------------------------------
+    # Velocity / acceleration limits
+    # --------------------------------------------------------
+
+    max_vel = np.deg2rad(
+        np.array(
+            [MAX_VEL_DEG_S] * 7
+            + [GRIPPER_MAX_VEL_DEG_S],
+            dtype=np.float64,
+        )
+    )
+
+    max_acc = np.deg2rad(
+        np.array(
+            [MAX_ACC_DEG_S2] * 7
+            + [GRIPPER_MAX_ACC_DEG_S2],
+            dtype=np.float64,
+        )
+    )
+
+    position_eps = math.radians(
+        POSITION_EPS_DEG
+    )
+
+    velocity_eps = math.radians(
+        VELOCITY_EPS_DEG_S
+    )
+
+    moving = False
+    tick_count = 0
+
+    print(
+        "[SMOOTHER] ready | "
+        f"{RATE_HZ:.0f} Hz | "
+        f"arm vmax={MAX_VEL_DEG_S:.1f} deg/s | "
+        f"amax={MAX_ACC_DEG_S2:.1f} deg/s^2",
+        flush=True,
+    )
+
+    # ========================================================
+    # Dora event loop
+    # ========================================================
+
+    for event in node:
+        if event["type"] != "INPUT":
+            continue
+
+        event_id = event["id"]
+
+        # ====================================================
+        # Real arm position feedback
+        # ====================================================
+
+        if event_id == "current_position":
+            q = extract_qpos(
+                event["value"]
+            )
+
+            if q is None:
+                continue
+
+            latest_actual = q.copy()
+
+            # First initialization:
+            # start exactly from the real robot position.
+            if current_command is None:
+                current_command = q.copy()
+
+                velocity[:] = 0.0
+
+                print(
+                    "[SMOOTHER] initialized from real qpos",
+                    flush=True,
+                )
+
+            continue
+
+        # ====================================================
+        # New desired joint target
+        # ====================================================
+
+        if event_id == "target_position":
+            q = extract_qpos(
+                event["value"]
+            )
+
+            if q is None:
+                print(
+                    "[SMOOTHER] invalid target ignored",
+                    flush=True,
+                )
+                continue
+
+            # ------------------------------------------------
+            # Never accept a command before receiving
+            # real position feedback.
+            # ------------------------------------------------
+
+            if latest_actual is None:
+                print(
+                    "[SMOOTHER] target ignored: "
+                    "waiting for real qpos",
+                    flush=True,
+                )
+                continue
+
+            # ------------------------------------------------
+            # IMPORTANT SAFETY FIX
+            #
+            # If the previous trajectory has already finished,
+            # re-anchor the next trajectory to the latest
+            # REAL robot qpos.
+            #
+            # This prevents the smoother's internal simulated
+            # position from drifting away from the real arm.
+            #
+            # Example:
+            #
+            #   real arm       : stays at q_actual in dry-run
+            #   smoother W     : internally reaches q_W
+            #
+            # Without this reset:
+            #   next S target would start from q_W
+            #
+            # With this reset:
+            #   next S target starts again from q_actual
+            # ------------------------------------------------
+
+            if current_command is None or not moving:
+                current_command = (
+                    latest_actual.copy()
+                )
+
+                velocity[:] = 0.0
+
+                print(
+                    "[SMOOTHER] re-anchored to real qpos",
+                    flush=True,
+                )
+
+            # ------------------------------------------------
+            # Store new target
+            # ------------------------------------------------
+
+            target = q.copy()
+            moving = True
+            tick_count = 0
+
+            delta_deg = np.rad2deg(
+                target
+                - current_command
+            )
+
+            print(
+                "[SMOOTHER] new target | "
+                f"max_delta="
+                f"{np.max(np.abs(delta_deg)):.3f} deg",
+                flush=True,
+            )
+
+            continue
+
+        # ====================================================
+        # 50 Hz trajectory generator
+        # ====================================================
+
+        if event_id != "tick":
+            continue
+
+        if (
+            not moving
+            or target is None
+            or current_command is None
+        ):
+            continue
+
+        # ----------------------------------------------------
+        # Position error
+        # ----------------------------------------------------
+
+        error = (
+            target
+            - current_command
+        )
+
+        # ----------------------------------------------------
+        # Smooth braking profile
+        #
+        # v_brake = sqrt(2 * a * remaining_distance)
+        #
+        # When far from the target:
+        #     speed can approach MAX_VEL.
+        #
+        # When approaching the target:
+        #     allowed speed automatically decreases.
+        #
+        # Therefore:
+        #     accelerate -> cruise -> decelerate
+        # ----------------------------------------------------
+
+        brake_velocity = np.sqrt(
+            2.0
+            * max_acc
+            * np.abs(error)
+        )
+
+        desired_speed = np.minimum(
+            max_vel,
+            brake_velocity,
+        )
+
+        desired_velocity = (
+            np.sign(error)
+            * desired_speed
+        )
+
+        # ----------------------------------------------------
+        # Acceleration limit
+        # ----------------------------------------------------
+
+        dv = (
+            desired_velocity
+            - velocity
+        )
+
+        max_dv = (
+            max_acc
+            * DT
+        )
+
+        dv = np.clip(
+            dv,
+            -max_dv,
+            max_dv,
+        )
+
+        velocity += dv
+
+        # ----------------------------------------------------
+        # Integrate one small 20 ms step
+        # ----------------------------------------------------
+
+        step = (
+            velocity
+            * DT
+        )
+
+        # ----------------------------------------------------
+        # Prevent overshoot
+        # ----------------------------------------------------
+
+        overshoot = (
+            np.abs(step)
+            >= np.abs(error)
+        )
+
+        step[overshoot] = (
+            error[overshoot]
+        )
+
+        current_command += step
+
+        velocity[overshoot] = 0.0
+
+        # ----------------------------------------------------
+        # Output one smooth command
+        # ----------------------------------------------------
+
+        node.send_output(
+            "move_position_right",
+            build_qpos_output(
+                current_command
+            ),
+        )
+
+        tick_count += 1
+
+        # ----------------------------------------------------
+        # Diagnostic output every 5 ticks
+        #
+        # 50 Hz / 5 = about 10 log messages per second
+        # ----------------------------------------------------
+
+        if tick_count % 5 == 0:
+            remaining_deg = np.rad2deg(
+                target
+                - current_command
+            )
+
+            step_deg = np.rad2deg(
+                step
+            )
+
+            print(
+                "[SMOOTHER] running | "
+                f"max_step="
+                f"{np.max(np.abs(step_deg)):.4f} deg | "
+                f"remaining="
+                f"{np.max(np.abs(remaining_deg)):.4f} deg",
+                flush=True,
+            )
+
+        # ====================================================
+        # Check whether trajectory is finished
+        # ====================================================
+
+        remaining = np.max(
+            np.abs(
+                target
+                - current_command
+            )
+        )
+
+        speed = np.max(
+            np.abs(
+                velocity
+            )
+        )
+
+        if (
+            remaining <= position_eps
+            and speed <= velocity_eps
+        ):
+            # Snap exactly to the target at the very end.
+            current_command = (
+                target.copy()
+            )
+
+            velocity[:] = 0.0
+            moving = False
+
+            node.send_output(
+                "move_position_right",
+                build_qpos_output(
+                    current_command
+                ),
+            )
+
+            print(
+                "[SMOOTHER] target reached",
+                flush=True,
+            )
+
+
+if __name__ == "__main__":
+    main()

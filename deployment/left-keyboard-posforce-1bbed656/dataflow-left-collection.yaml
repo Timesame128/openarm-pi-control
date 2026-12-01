@@ -1,0 +1,117 @@
+# Left Dora keyboard collection. See collection/README.md.
+nodes:
+  - id: follower-left
+    path: /usr/bin/env
+    args: python collection/follower.py
+    inputs:
+      jaw_target: keyboard/jaw_target
+      jaw_tick:
+        source: dora/timer/millis/20
+        queue_size: 1
+      command: keyboard/command
+      finish_return: keyboard/finish_return
+      move_position: smoother/move_position_right
+      # A delayed timer requests the current state. Replaying missed polls
+      # occupies the single CAN owner while newer commands wait.
+      request_position:
+        source: dora/timer/millis/100
+        queue_size: 1
+      tick:
+        source: dora/timer/millis/20
+        queue_size: 1
+    outputs: [position, arm_position, smoother_position, jaw_position, action, status, session, dispatch_ack]
+  - id: fk
+    path: /usr/bin/env
+    args: "dora-openarm-fk --mode left --xml lib/openarm_mujoco/v2/openarm_bimanual.xml --origin-frame arm_origin"
+    inputs:
+      position_left: follower-left/arm_position
+      session: follower-left/session
+    outputs: [pose_left, captured_pose, status]
+  - id: ik
+    path: /usr/bin/env
+    # One differential solve per fresh 100 ms encoder sample while a goal is active.
+    args: "python collection/ik.py --mode left --xml lib/openarm_mujoco/v2/openarm_bimanual.xml --origin-frame arm_origin --tick-hz 10 --limit-velocity"
+    inputs:
+      target_left: keyboard/target_right
+      position_left: follower-left/arm_position
+      session: follower-left/session
+      finish_return: keyboard/finish_return
+    outputs: [position_left, status]
+  - id: keyboard
+    path: /usr/bin/env
+    args: python collection/keyboard.py
+    inputs:
+      jaw_position: follower-left/jaw_position
+      initial_pose: fk/pose_left
+      captured_pose: fk/captured_pose
+      current_position: follower-left/arm_position
+      ik_position_right: ik/position_left
+      session: follower-left/session
+      # Native Tk event pump remains responsive even before feedback is available.
+      ui_tick: dora/timer/millis/20
+    outputs: [target_right, move_position_right, jaw_target, command, finish_return]
+  - id: smoother
+    path: /usr/bin/env
+    args: python collection/arm_smoother.py
+    inputs:
+      dispatch_ack: follower-left/dispatch_ack
+      current_position:
+        source: follower-left/smoother_position
+        queue_size: 1
+      target_position: keyboard/move_position_right
+      session: follower-left/session
+      finish_return: keyboard/finish_return
+      # A stalled producer resumes with one interpolation step.
+      tick:
+        source: dora/timer/millis/20
+        queue_size: 1
+    outputs: [move_position_right, status]
+  - id: camera-wrist-left
+    path: /usr/bin/env
+    args: python collection/wrist_camera.py
+    inputs:
+      tick: dora/timer/millis/100
+    outputs: [image]
+  - id: camera-main
+    path: /usr/bin/env
+    args: python collection/wrist_camera.py --view main
+    env:
+      CAPTURE_FPS: "15"
+    inputs:
+      tick:
+        source: dora/timer/millis/66
+        queue_size: 1
+    outputs: [image]
+  - id: ui
+    path: /usr/bin/env
+    args: python collection/ui.py
+    env:
+      METADATA_FILE: collection/metadata.yaml
+      DIRECTORY: datasets
+      NAME: left_arm_keyboard_rgb_dual_peer
+    inputs:
+      tick: dora/timer/secs/1
+      left_session: follower-left/session
+      record_result: recorder/result
+      camera_main:
+        source: camera-main/image
+        queue_size: 1
+      camera_wrist_left:
+        source: camera-wrist-left/image
+        queue_size: 1
+    outputs: [command]
+  - id: recorder
+    path: /usr/bin/env
+    args: python collection/recorder.py
+    env:
+      METADATA_FILE: collection/metadata.yaml
+      DIRECTORY: datasets
+      NAME: left_arm_keyboard_rgb_dual_peer
+      OPERATION_TYPE: teleop
+    inputs:
+      command: ui/command
+      arm_left_action: follower-left/action
+      arm_left_observation: follower-left/position
+      camera_main: camera-main/image
+      camera_wrist_left: camera-wrist-left/image
+    outputs: [result]

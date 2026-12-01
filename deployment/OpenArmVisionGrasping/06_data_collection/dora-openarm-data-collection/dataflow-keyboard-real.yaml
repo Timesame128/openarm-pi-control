@@ -1,0 +1,61 @@
+nodes:
+
+  # ==========================================================
+  # Real OpenArm - Right arm
+  # ==========================================================
+
+  - id: follower-right
+    build: pip install -e nodes/dora-openarm
+    path: dora-openarm
+
+    args: >-
+      --side right
+      --can-interface can0
+      --config openarm_cell_higher_pd_zero_offset
+      --start-on-startup
+
+    inputs:
+      request_position: dora/timer/millis/50
+      move_position: keyboard/move_position_right
+
+    outputs:
+      - position
+      - status
+
+
+  # ==========================================================
+  # FK
+  # Real joint position -> real end-effector pose
+  # ==========================================================
+
+  - id: fk
+    build: pip install -e nodes/dora-openarm-kinematics
+    path: dora-openarm-fk
+    args: "--mode right"
+
+    inputs:
+      position_right: follower-right/position
+
+    outputs:
+      - pose_right
+      - status
+
+
+  # ==========================================================
+  # Keyboard controller
+  #
+  # First real-arm test:
+  # only Joint mode sends commands to the real arm.
+  # ==========================================================
+
+  - id: keyboard
+    build: pip install -e nodes/dora-openarm-keyboard
+    path: dora-openarm-keyboard
+
+    inputs:
+      initial_pose: fk/pose_right
+      current_position: follower-right/position
+
+    outputs:
+      - target_right
+      - move_position_right

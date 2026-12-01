@@ -1,0 +1,195 @@
+nodes:
+
+  # ==========================================================
+  # Data Collection UI
+  # ==========================================================
+
+  - id: ui
+    build: pip install -e nodes/dora-openarm-data-collection-ui
+    path: dora-openarm-data-collection-ui
+
+    env:
+      METADATA_FILE: "metadata_keyboard_real.yaml"
+
+    inputs:
+      tick: dora/timer/secs/1
+      arm_status_right: follower-right/status
+
+    outputs:
+      - command
+      - arm_command
+
+
+  # ==========================================================
+  # Quittable arm tick
+  #
+  # 20 Hz:
+  #   - real joint position
+  #
+  # UI quit -> stop this tick
+  # ==========================================================
+
+  - id: quittable-tick-arm
+    build: pip install -e nodes/dora-openarm-quitter
+    path: dora-openarm-quitter
+
+    inputs:
+      command: ui/command
+      tick: dora/timer/millis/50
+
+    outputs:
+      - tick
+
+
+  # ==========================================================
+  # Real OpenArm - Right arm
+  # ==========================================================
+
+  # ==========================================================
+  # Quittable state tick - 10 Hz
+  # ==========================================================
+
+  - id: quittable-tick-state
+    build: pip install -e nodes/dora-openarm-quitter
+    path: dora-openarm-quitter
+
+    inputs:
+      command: ui/command
+      tick: dora/timer/millis/100
+
+    outputs:
+      - tick
+
+
+  - id: follower-right
+    build: pip install -e nodes/dora-openarm
+    path: dora-openarm
+
+    args: >-
+      --side right
+      --can-interface can0
+      --config openarm_cell_higher_pd_zero_offset
+      --start-on-startup
+
+    inputs:
+
+      # Current qpos for keyboard + FK
+      request_position: quittable-tick-arm/tick
+
+      # Full state for dataset recorder
+
+      # This is the ACTUAL command sent to the real arm
+      move_position: keyboard/move_position_right
+
+      # UI can start / stop the arm
+      command: ui/arm_command
+
+    outputs:
+      - position
+      - state
+      - status
+
+
+  # ==========================================================
+  # FK
+  #
+  # Real joint position -> real end-effector pose
+  # ==========================================================
+
+  - id: fk
+    build: pip install -e nodes/dora-openarm-kinematics
+    path: dora-openarm-fk
+
+    args: "--mode right"
+
+    inputs:
+      position_right: follower-right/position
+
+    outputs:
+      - pose_right
+      - status
+
+
+  # ==========================================================
+  # Keyboard
+  # ==========================================================
+
+  - id: keyboard
+    build: pip install -e nodes/dora-openarm-keyboard
+    path: dora-openarm-keyboard
+
+    inputs:
+
+      # FK pose
+      initial_pose: fk/pose_right
+
+      # Real qpos
+      current_position: follower-right/position
+
+      # IK result
+      ik_position_right: ik/position_right
+
+    outputs:
+
+      # Cartesian target sent to IK
+      - target_right
+
+      # Final qpos action
+      - move_position_right
+
+
+  # ==========================================================
+  # IK
+  #
+  # Cartesian target -> qpos target
+  # ==========================================================
+
+  - id: ik
+    build: pip install -e nodes/dora-openarm-kinematics
+    path: dora-openarm-ik
+
+    args: "--mode right --tick-hz 50 --limit-velocity"
+
+    inputs:
+      target_right: keyboard/target_right
+
+    outputs:
+      - position_right
+      - position_left
+      - status
+
+
+  # ==========================================================
+  # Dataset Recorder
+  #
+  # Episode 0:
+  #
+  # action:
+  #   keyboard/move_position_right
+  #
+  # observation:
+  #   follower-right/state
+  #
+  # NO CAMERA YET
+  # ==========================================================
+
+  - id: recorder
+    build: pip install -e nodes/dora-openarm-dataset-recorder
+    path: dora-openarm-dataset-recorder
+
+    env:
+      METADATA_FILE: "metadata_keyboard_real.yaml"
+      DIRECTORY: "../datasets/keyboard_real_data"
+      NAME: "right_arm_smoke_test"
+      OPERATION_TYPE: "teleop"
+
+    inputs:
+
+      # Start / stop / success / cancel episode
+      command: ui/command
+
+      # Exactly the qpos command sent to the robot
+      arm_right_action: keyboard/move_position_right
+
+      # Actual robot feedback
+      arm_right_observation: follower-right/position

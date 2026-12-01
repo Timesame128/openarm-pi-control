@@ -1,0 +1,14 @@
+build_id: 01a1ef69-774d-75d6-9551-2284c5de030e
+session_id: 01a1ef69-774a-7151-8bcf-e13f434f8e95
+git_sources: {}
+local_build:
+  node_working_dirs:
+    camera-main: /home/timesame/openarm_reproduce_20261017/left-keyboard-posforce-1bbed656
+    camera-wrist-left: /home/timesame/openarm_reproduce_20261017/left-keyboard-posforce-1bbed656
+    drag-left: /home/timesame/openarm_reproduce_20261017/left-keyboard-posforce-1bbed656
+    drag-ui: /home/timesame/openarm_reproduce_20261017/left-keyboard-posforce-1bbed656
+    recorder: /home/timesame/openarm_reproduce_20261017/left-keyboard-posforce-1bbed656
+    replay-cameras: /home/timesame/openarm_reproduce_20261017/left-keyboard-posforce-1bbed656
+  python_env_dirs: {}
+  confined_nodes: []
+build_fingerprint: 6d12971fceea6fe4

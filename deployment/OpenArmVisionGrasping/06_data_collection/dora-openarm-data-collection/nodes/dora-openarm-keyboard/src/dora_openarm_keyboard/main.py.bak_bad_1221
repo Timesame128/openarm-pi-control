@@ -1,0 +1,1152 @@
+import math
+import tkinter as tk
+
+import dora
+import pyarrow as pa
+
+
+# ============================================================
+# 参数
+# ============================================================
+
+POS_STEP_FINE = 0.01       # Ctrl+1：每次 1 cm
+POS_STEP_FAST = 0.05       # Ctrl+2：每次 5 cm
+
+ROT_STEP_DEG = 5.0
+ROT_STEP_RAD = math.radians(ROT_STEP_DEG)
+
+JOINT_STEP_DEG = 2.0
+JOINT_STEP_RAD = math.radians(JOINT_STEP_DEG)
+
+GRIPPER_STEP = 0.05
+GRIPPER_MIN = -0.70
+GRIPPER_MAX = 0.30
+
+# Linux / Tk 自动重复按键过滤
+KEY_RELEASE_DELAY_MS = 800
+CONTROL_MASK = 0x0004
+
+
+# ============================================================
+# 键位
+# ============================================================
+
+# 笛卡尔模式
+# W/S = +/-X
+# A/D = +/-Y
+# R/F = +/-Z
+# J/L = +/-Rz
+# G/H = 夹爪
+CARTESIAN_KEY_MAP = {
+    "w": ("x", +1.0),
+    "s": ("x", -1.0),
+    "a": ("y", +1.0),
+    "d": ("y", -1.0),
+    "r": ("z", +1.0),
+    "f": ("z", -1.0),
+    "j": ("rz", +1.0),
+    "l": ("rz", -1.0),
+    "g": ("gripper", -1.0),
+    "h": ("gripper", +1.0),
+}
+
+
+# 关节模式
+# Q/A = J1
+# W/S = J2
+# E/D = J3
+# R/F = J4
+# T/G = J5
+# Y/H = J6
+# U/J = J7
+# I/K = J8
+JOINT_KEY_MAP = {
+    "q": (0, +1.0),
+    "a": (0, -1.0),
+
+    "w": (1, +1.0),
+    "s": (1, -1.0),
+
+    "e": (2, +1.0),
+    "d": (2, -1.0),
+
+    "r": (3, +1.0),
+    "f": (3, -1.0),
+
+    "t": (4, +1.0),
+    "g": (4, -1.0),
+
+    "y": (5, +1.0),
+    "h": (5, -1.0),
+
+    "u": (6, +1.0),
+    "j": (6, -1.0),
+
+    "i": (7, +1.0),
+    "k": (7, -1.0),
+}
+
+
+# ============================================================
+# Arrow 数据格式
+# ============================================================
+
+POSE_TYPE = pa.struct(
+    [
+        ("pose", pa.list_(pa.float32())),
+    ]
+)
+
+QPOS_TYPE = pa.struct(
+    [
+        ("qpos", pa.list_(pa.float32())),
+    ]
+)
+
+
+def build_pose_output(pose):
+    return pa.array(
+        [
+            {
+                "pose": [float(v) for v in pose]
+            }
+        ],
+        type=POSE_TYPE,
+    )
+
+
+def build_qpos_output(qpos):
+    return pa.array(
+        [
+            {
+                "qpos": [float(v) for v in qpos]
+            }
+        ],
+        type=QPOS_TYPE,
+    )
+
+
+def _extract_list(value, field_names):
+    try:
+        # struct{pose: [...]}
+        # struct{qpos: [...]}
+        # struct{new_position: [...]}
+        if pa.types.is_struct(value.type):
+
+            for name in field_names:
+
+                if value.type.get_field_index(name) >= 0:
+
+                    item = value.field(name)[0]
+
+                    if not item.is_valid:
+                        return None
+
+                    data = item.as_py()
+
+                    return [float(v) for v in data]
+
+        # 普通 flat array
+        data = value.to_pylist()
+
+        if (
+            len(data) == 1
+            and isinstance(data[0], (list, tuple))
+        ):
+            data = data[0]
+
+        return [float(v) for v in data]
+
+    except Exception as exc:
+
+        print(
+            f"[keyboard] decode error: {exc}",
+            flush=True,
+        )
+
+        return None
+
+
+def extract_pose(value):
+
+    pose = _extract_list(
+        value,
+        ("pose",),
+    )
+
+    if pose is None:
+        return None
+
+    if len(pose) != 8:
+        return None
+
+    return pose
+
+
+def extract_qpos(value):
+
+    qpos = _extract_list(
+        value,
+        (
+            "qpos",
+            "new_position",
+        ),
+    )
+
+    if qpos is None:
+        return None
+
+    if len(qpos) != 8:
+        return None
+
+    return qpos
+
+
+# ============================================================
+# 四元数
+# ============================================================
+
+def quat_normalize(q):
+
+    n = math.sqrt(
+        sum(v * v for v in q)
+    )
+
+    if n < 1e-12:
+
+        return [
+            1.0,
+            0.0,
+            0.0,
+            0.0,
+        ]
+
+    return [
+        v / n
+        for v in q
+    ]
+
+
+def quat_multiply(q1, q2):
+
+    w1, x1, y1, z1 = q1
+    w2, x2, y2, z2 = q2
+
+    return [
+        w1 * w2
+        - x1 * x2
+        - y1 * y2
+        - z1 * z2,
+
+        w1 * x2
+        + x1 * w2
+        + y1 * z2
+        - z1 * y2,
+
+        w1 * y2
+        - x1 * z2
+        + y1 * w2
+        + z1 * x2,
+
+        w1 * z2
+        + x1 * y2
+        - y1 * x2
+        + z1 * w2,
+    ]
+
+
+def rotate_about_z(pose, angle):
+
+    out = list(pose)
+
+    q = quat_normalize(
+        out[3:7]
+    )
+
+    half = angle / 2.0
+
+    dq = [
+        math.cos(half),
+        0.0,
+        0.0,
+        math.sin(half),
+    ]
+
+    q_new = quat_multiply(
+        q,
+        dq,
+    )
+
+    out[3:7] = quat_normalize(
+        q_new
+    )
+
+    return out
+
+
+# ============================================================
+# 主程序
+# ============================================================
+
+def main():
+
+    node = dora.Node()
+
+    running = True
+
+    # joint
+    # cartesian_fine
+    # cartesian_fast
+    control_mode = "cartesian_fine"
+
+    # ============================
+    # 最新反馈
+    # ============================
+
+    latest_pose = None
+    latest_qpos = None
+
+    # 上一次命令
+    # 只有在反馈尚未到达时才作为 fallback
+    target_pose = None
+    joint_target = None
+
+    # ============================
+    # 按键防自动重复
+    # ============================
+
+    pressed_keys = set()
+    release_jobs = {}
+
+
+    # ========================================================
+    # GUI
+    # ========================================================
+
+    root = tk.Tk()
+
+    root.title(
+        "OpenArm Keyboard Control"
+    )
+
+    root.geometry(
+        "720x360"
+    )
+
+    mode_var = tk.StringVar()
+
+    status_var = tk.StringVar(
+        value="Waiting for feedback..."
+    )
+
+
+    def refresh_mode():
+
+        if control_mode == "joint":
+
+            mode_var.set(
+                "Ctrl+0  Joint mode | 2° / press"
+            )
+
+        elif control_mode == "cartesian_fast":
+
+            mode_var.set(
+                "Ctrl+2  Cartesian mode | 5 cm / press"
+            )
+
+        else:
+
+            mode_var.set(
+                "Ctrl+1  Cartesian mode | 1 cm / press"
+            )
+
+
+    refresh_mode()
+
+
+    tk.Label(
+        root,
+        textvariable=mode_var,
+        font=(
+            "Arial",
+            15,
+            "bold",
+        ),
+    ).pack(
+        pady=(
+            18,
+            10,
+        )
+    )
+
+
+    tk.Label(
+        root,
+        text=(
+            "Cartesian:\n"
+            "W/S = +/-X    "
+            "A/D = +/-Y    "
+            "R/F = +/-Z\n"
+            "J/L = +/-Rz   "
+            "G/H = gripper\n\n"
+
+            "Joint:\n"
+            "Q/A=J1  "
+            "W/S=J2  "
+            "E/D=J3  "
+            "R/F=J4\n"
+            "T/G=J5  "
+            "Y/H=J6  "
+            "U/J=J7  "
+            "I/K=J8\n\n"
+
+            "Ctrl+0 = Joint    "
+            "Ctrl+1 = 1 cm    "
+            "Ctrl+2 = 5 cm    "
+            "Esc = Quit"
+        ),
+        justify="left",
+        font=(
+            "Arial",
+            11,
+        ),
+    ).pack(
+        padx=20,
+        pady=8,
+    )
+
+
+    tk.Label(
+        root,
+        textvariable=status_var,
+        font=(
+            "Courier New",
+            10,
+        ),
+        anchor="w",
+        justify="left",
+    ).pack(
+        fill="x",
+        padx=20,
+        pady=12,
+    )
+
+
+    # ========================================================
+    # 模式切换
+    # ========================================================
+
+    def set_joint_mode():
+
+        nonlocal control_mode
+        nonlocal joint_target
+
+        control_mode = "joint"
+
+        # 切换模式时，
+        # 从最新实际关节位置重新开始
+        if latest_qpos is not None:
+
+            joint_target = list(
+                latest_qpos
+            )
+
+        refresh_mode()
+
+        print(
+            "[keyboard] Ctrl+0 -> JOINT",
+            flush=True,
+        )
+
+
+    def set_cartesian_mode(
+        fast=False,
+    ):
+
+        nonlocal control_mode
+        nonlocal target_pose
+
+        if fast:
+
+            control_mode = (
+                "cartesian_fast"
+            )
+
+        else:
+
+            control_mode = (
+                "cartesian_fine"
+            )
+
+        # 切换模式时，
+        # 从最新实际末端位姿重新开始
+        if latest_pose is not None:
+
+            target_pose = list(
+                latest_pose
+            )
+
+        refresh_mode()
+
+        print(
+            f"[keyboard] "
+            f"Ctrl+{'2' if fast else '1'} "
+            f"-> "
+            f"{'5 cm' if fast else '1 cm'}",
+            flush=True,
+        )
+
+
+    # ========================================================
+    # 笛卡尔控制
+    # ========================================================
+
+    def send_cartesian_key(key):
+
+        nonlocal target_pose
+
+        if key not in CARTESIAN_KEY_MAP:
+            return
+
+
+        # ====================================================
+        # 最关键修改
+        # ====================================================
+        #
+        # 以前：
+        #
+        # new_target = old_target
+        # new_target += step
+        #
+        # 如果之前 W 的目标还没有走完，
+        # 按 S 只是把旧目标减少一点。
+        #
+        # 所以会出现：
+        #
+        # W
+        # S -> 还向前
+        # S -> 还向前
+        # S -> 才开始向后
+        #
+        #
+        # 现在：
+        #
+        # new_target = latest_pose
+        #
+        # 每次都从机械臂最新反馈位置重新算。
+        #
+        # 因此：
+        #
+        # W
+        # S
+        #
+        # S 立即生成：
+        #
+        # 当前实际位置 - 1 cm
+        #
+        # ====================================================
+
+        if latest_pose is not None:
+
+            new_target = list(
+                latest_pose
+            )
+
+        elif target_pose is not None:
+
+            new_target = list(
+                target_pose
+            )
+
+        else:
+
+            print(
+                "[keyboard] "
+                "no pose feedback yet",
+                flush=True,
+            )
+
+            return
+
+
+        action, sign = (
+            CARTESIAN_KEY_MAP[key]
+        )
+
+
+        if (
+            control_mode
+            == "cartesian_fast"
+        ):
+
+            step = POS_STEP_FAST
+
+        else:
+
+            step = POS_STEP_FINE
+
+
+        if action == "x":
+
+            new_target[0] += (
+                sign * step
+            )
+
+
+        elif action == "y":
+
+            new_target[1] += (
+                sign * step
+            )
+
+
+        elif action == "z":
+
+            new_target[2] += (
+                sign * step
+            )
+
+
+        elif action == "rz":
+
+            new_target = rotate_about_z(
+                new_target,
+                sign * ROT_STEP_RAD,
+            )
+
+
+        elif action == "gripper":
+
+            new_target[7] = max(
+                GRIPPER_MIN,
+                min(
+                    GRIPPER_MAX,
+                    (
+                        new_target[7]
+                        + sign
+                        * GRIPPER_STEP
+                    ),
+                ),
+            )
+
+
+        target_pose = new_target
+
+
+        node.send_output(
+            "target_right",
+            build_pose_output(
+                target_pose
+            ),
+        )
+
+
+        status_var.set(
+            f"{key.upper()} -> "
+            + " ".join(
+                f"{v:+.3f}"
+                for v in target_pose
+            )
+        )
+
+
+        print(
+            f"[keyboard] "
+            f"{key.upper()} "
+            f"-> target_right "
+            f"{[
+                round(v, 4)
+                for v in target_pose
+            ]}",
+            flush=True,
+        )
+
+
+    # ========================================================
+    # 关节控制
+    # ========================================================
+
+    def send_joint_key(key):
+
+        nonlocal joint_target
+
+        if key not in JOINT_KEY_MAP:
+            return
+
+
+        # 同样从最新实际关节位置重新生成目标
+        if latest_qpos is not None:
+
+            new_target = list(
+                latest_qpos
+            )
+
+        elif joint_target is not None:
+
+            new_target = list(
+                joint_target
+            )
+
+        else:
+
+            print(
+                "[keyboard] "
+                "no qpos feedback yet",
+                flush=True,
+            )
+
+            return
+
+
+        index, sign = (
+            JOINT_KEY_MAP[key]
+        )
+
+
+        new_target[index] += (
+            sign
+            * JOINT_STEP_RAD
+        )
+
+
+        joint_target = new_target
+
+
+        node.send_output(
+            "move_position_right",
+            build_qpos_output(
+                joint_target
+            ),
+        )
+
+
+        status_var.set(
+            f"{key.upper()} "
+            f"-> J{index + 1} "
+            f"{'+' if sign > 0 else '-'}"
+            f"{JOINT_STEP_DEG:.1f}°"
+        )
+
+
+        print(
+            f"[keyboard] "
+            f"{key.upper()} "
+            f"-> move_position_right "
+            f"{[
+                round(v, 4)
+                for v in joint_target
+            ]}",
+            flush=True,
+        )
+
+
+    # ========================================================
+    # 按键防抖
+    # ========================================================
+
+    def finalize_release(
+        key_id,
+    ):
+
+        pressed_keys.discard(
+            key_id
+        )
+
+        release_jobs.pop(
+            key_id,
+            None,
+        )
+
+
+    def on_key_release(event):
+
+        key_id = (
+            event.keysym.lower()
+        )
+
+
+        old_job = (
+            release_jobs.pop(
+                key_id,
+                None,
+            )
+        )
+
+
+        if old_job is not None:
+
+            try:
+
+                root.after_cancel(
+                    old_job
+                )
+
+            except tk.TclError:
+
+                pass
+
+
+        release_jobs[key_id] = (
+            root.after(
+                KEY_RELEASE_DELAY_MS,
+                lambda k=key_id:
+                finalize_release(k),
+            )
+        )
+
+
+        return "break"
+
+
+    def on_key_press(event):
+
+        nonlocal running
+
+
+        key_id = (
+            event.keysym.lower()
+        )
+
+        char = (
+            event.char or ""
+        ).lower()
+
+
+        # 如果是 Linux/Tk 自动重复产生的 KeyPress，
+        # 取消之前的“假释放”
+        job = release_jobs.pop(
+            key_id,
+            None,
+        )
+
+
+        if job is not None:
+
+            try:
+
+                root.after_cancel(
+                    job
+                )
+
+            except tk.TclError:
+
+                pass
+
+
+        # 一个物理按键按住期间
+        # 只允许动作一次
+        if key_id in pressed_keys:
+
+            return "break"
+
+
+        pressed_keys.add(
+            key_id
+        )
+
+
+        # ========================
+        # ESC
+        # ========================
+
+        if key_id == "escape":
+
+            running = False
+
+            try:
+
+                root.destroy()
+
+            except tk.TclError:
+
+                pass
+
+            return "break"
+
+
+        # ========================
+        # Ctrl + 0/1/2
+        # ========================
+
+        ctrl_down = bool(
+            event.state
+            & CONTROL_MASK
+        )
+
+
+        if ctrl_down:
+
+            if (
+                key_id == "0"
+                or char == "0"
+            ):
+
+                set_joint_mode()
+
+                return "break"
+
+
+            if (
+                key_id == "1"
+                or char == "1"
+            ):
+
+                set_cartesian_mode(
+                    fast=False
+                )
+
+                return "break"
+
+
+            if (
+                key_id == "2"
+                or char == "2"
+            ):
+
+                set_cartesian_mode(
+                    fast=True
+                )
+
+                return "break"
+
+
+        if not char:
+
+            return "break"
+
+
+        # ========================
+        # 正常动作
+        # ========================
+
+        if control_mode == "joint":
+
+            send_joint_key(
+                char
+            )
+
+        else:
+
+            send_cartesian_key(
+                char
+            )
+
+
+        return "break"
+
+
+    root.bind_all(
+        "<KeyPress>",
+        on_key_press,
+    )
+
+    root.bind_all(
+        "<KeyRelease>",
+        on_key_release,
+    )
+
+
+    def close_window():
+
+        nonlocal running
+
+        running = False
+
+        try:
+
+            root.destroy()
+
+        except tk.TclError:
+
+            pass
+
+
+    root.protocol(
+        "WM_DELETE_WINDOW",
+        close_window,
+    )
+
+
+    root.update_idletasks()
+
+    root.focus_force()
+
+
+    print(
+        "=" * 64,
+        flush=True,
+    )
+
+    print(
+        "OpenArm keyboard control started",
+        flush=True,
+    )
+
+    print(
+        "Ctrl+0 : Joint",
+        flush=True,
+    )
+
+    print(
+        "Ctrl+1 : Cartesian 1 cm",
+        flush=True,
+    )
+
+    print(
+        "Ctrl+2 : Cartesian 5 cm",
+        flush=True,
+    )
+
+    print(
+        "ESC    : Quit",
+        flush=True,
+    )
+
+    print(
+        "=" * 64,
+        flush=True,
+    )
+
+
+    # ========================================================
+    # Dora 事件循环
+    # ========================================================
+
+    try:
+
+        for event in node:
+
+            if not running:
+                break
+
+
+            # 处理 GUI / 键盘事件
+            try:
+
+                root.update_idletasks()
+                root.update()
+
+            except tk.TclError:
+
+                break
+
+
+            if event["type"] != "INPUT":
+
+                continue
+
+
+            event_id = event["id"]
+
+            value = event["value"]
+
+
+            # =================================================
+            # 当前末端位姿反馈
+            # =================================================
+
+            if event_id == "initial_pose":
+
+                pose = extract_pose(
+                    value
+                )
+
+
+                if pose is not None:
+
+                    # 注意：
+                    # 每次收到反馈都更新
+                    # latest_pose
+                    latest_pose = pose
+
+
+                    if target_pose is None:
+
+                        target_pose = list(
+                            pose
+                        )
+
+
+            # =================================================
+            # 当前关节实际位置
+            # =================================================
+
+            elif (
+                event_id
+                == "current_position"
+            ):
+
+                qpos = extract_qpos(
+                    value
+                )
+
+
+                if qpos is not None:
+
+                    latest_qpos = qpos
+
+
+                    if joint_target is None:
+
+                        joint_target = list(
+                            qpos
+                        )
+
+
+            # =================================================
+            # IK 输出
+            # 只在还没有 current_position 时作为后备
+            # =================================================
+
+            elif (
+                event_id
+                == "ik_position_right"
+            ):
+
+                qpos = extract_qpos(
+                    value
+                )
+
+
+                if qpos is not None:
+
+                    if latest_qpos is None:
+
+                        latest_qpos = qpos
+
+
+                    if joint_target is None:
+
+                        joint_target = list(
+                            qpos
+                        )
+
+
+    except KeyboardInterrupt:
+
+        print(
+            "\n[keyboard] Ctrl+C -> quit",
+            flush=True,
+        )
+
+
+    finally:
+
+        try:
+
+            root.destroy()
+
+        except tk.TclError:
+
+            pass
+
+
+        print(
+            "[keyboard] stopped",
+            flush=True,
+        )
+
+
+if __name__ == "__main__":
+
+    main()

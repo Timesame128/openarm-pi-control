@@ -1,0 +1,62 @@
+nodes:
+
+# ==========================================================
+# Real right arm - feedback only
+# ==========================================================
+
+- id: follower-right
+  build: pip install -e nodes/dora-openarm
+  path: dora-openarm
+
+  args: >-
+    --side right
+    --can-interface can0
+    --config openarm_cell_higher_pd_zero_offset
+    --start-on-startup
+
+  inputs:
+    request_position: dora/timer/millis/100
+
+  outputs:
+    - position
+    - status
+
+
+# ==========================================================
+# FK
+# ==========================================================
+
+- id: fk
+  build: pip install -e nodes/dora-openarm-kinematics
+  path: dora-openarm-fk
+
+  args: "--mode right"
+
+  inputs:
+    position_right: follower-right/position
+
+  outputs:
+    - pose_right
+    - status
+
+
+# ==========================================================
+# IK - only synchronize real qpos
+#
+# No target_right input in this test.
+# Therefore IK will not generate motion targets.
+# ==========================================================
+
+- id: ik
+  build: pip install -e nodes/dora-openarm-kinematics
+  path: dora-openarm-ik
+
+  args: "--mode right --tick-hz 250 --limit-velocity"
+
+  inputs:
+    position_right: follower-right/position
+
+  outputs:
+    - position_right
+    - position_left
+    - status

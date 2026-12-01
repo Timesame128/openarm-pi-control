@@ -1,0 +1,14 @@
+[project]
+name = "dora-openarm-smoother"
+version = "0.1.0"
+description = "Smooth joint-space command generator for OpenArm"
+requires-python = ">=3.10"
+
+dependencies = [
+  "dora-rs >= 0.5.0, <= 1.0.1",
+  "numpy",
+  "pyarrow",
+]
+
+[project.scripts]
+dora-openarm-smoother = "dora_openarm_smoother.main:main"

@@ -1,0 +1,102 @@
+[
+  {
+    "path": "OpenArmVisionGrasping/06_data_collection/dora-openarm-data-collection",
+    "commit": "b36f01f2c8bd640feb896e9e85e4a47833a0911f",
+    "repository": "https://github.com/enactic/dora-openarm-data-collection"
+  },
+  {
+    "path": "OpenArmVisionGrasping/06_data_collection/dora-openarm-data-collection/lib/openarm_can",
+    "commit": "f340d4b808fb177e1f297af54eb55fd51c6c7c10",
+    "repository": "https://github.com/enactic/openarm_can"
+  },
+  {
+    "path": "OpenArmVisionGrasping/06_data_collection/dora-openarm-data-collection/lib/openarm_control",
+    "commit": "2f1ee56ef2bf1272329b213a1f0b0768b9d07f2b",
+    "repository": "https://github.com/enactic/openarm_control"
+  },
+  {
+    "path": "OpenArmVisionGrasping/06_data_collection/dora-openarm-data-collection/lib/openarm_driver",
+    "commit": "5c73d835b31875057695f1b8688e0bf9c0bf87b0",
+    "repository": "https://github.com/enactic/openarm_driver"
+  },
+  {
+    "path": "OpenArmVisionGrasping/06_data_collection/dora-openarm-data-collection/lib/openarm_ker",
+    "commit": "829fa89ae9656178880ae79a103e8049696cd6be",
+    "repository": "https://github.com/enactic/openarm_ker"
+  },
+  {
+    "path": "OpenArmVisionGrasping/06_data_collection/dora-openarm-data-collection/lib/openarm_mujoco",
+    "commit": "5a0b563edb77ef1103e65ed07137e94f6ef795ea",
+    "repository": "https://github.com/enactic/openarm_mujoco"
+  },
+  {
+    "path": "OpenArmVisionGrasping/06_data_collection/dora-openarm-data-collection/nodes/dora-openarm",
+    "commit": "1a6b29f41923fdc940959a60e24dfbe3467fbca1",
+    "repository": "https://github.com/enactic/dora-openarm"
+  },
+  {
+    "path": "OpenArmVisionGrasping/06_data_collection/dora-openarm-data-collection/nodes/dora-openarm-cell-lifter",
+    "commit": "82821978c7744067f63faaca5e3de094ebbb5170",
+    "repository": "https://github.com/enactic/dora-openarm-cell-lifter"
+  },
+  {
+    "path": "OpenArmVisionGrasping/06_data_collection/dora-openarm-data-collection/nodes/dora-openarm-data-collection-ui",
+    "commit": "a53e1486976153f7b37401dba46d85cc5e980598",
+    "repository": "https://github.com/enactic/dora-openarm-data-collection-ui"
+  },
+  {
+    "path": "OpenArmVisionGrasping/06_data_collection/dora-openarm-data-collection/nodes/dora-openarm-dataset-recorder",
+    "commit": "c90a3c57d23781a05fc6232a37087ac6a9472192",
+    "repository": "https://github.com/enactic/dora-openarm-dataset-recorder"
+  },
+  {
+    "path": "OpenArmVisionGrasping/06_data_collection/dora-openarm-data-collection/nodes/dora-openarm-dummy",
+    "commit": "3011bf0590d5dd7427082f7853d1a0cb149209e6",
+    "repository": "https://github.com/enactic/dora-openarm-dummy"
+  },
+  {
+    "path": "OpenArmVisionGrasping/06_data_collection/dora-openarm-data-collection/nodes/dora-openarm-dummy-camera",
+    "commit": "b592c14f207a4b111fc8f88ce92227379bbfb094",
+    "repository": "https://github.com/enactic/dora-openarm-dummy-camera"
+  },
+  {
+    "path": "OpenArmVisionGrasping/06_data_collection/dora-openarm-data-collection/nodes/dora-openarm-dummy-ker",
+    "commit": "0c6bb28813790a44aafdcf6fd3457530dbd0b08e",
+    "repository": "https://github.com/enactic/dora-openarm-dummy-ker"
+  },
+  {
+    "path": "OpenArmVisionGrasping/06_data_collection/dora-openarm-data-collection/nodes/dora-openarm-ker",
+    "commit": "24f5d3e086b8242cfd9e605f79caba688c304628",
+    "repository": "https://github.com/enactic/dora-openarm-ker"
+  },
+  {
+    "path": "OpenArmVisionGrasping/06_data_collection/dora-openarm-data-collection/nodes/dora-openarm-kinematics",
+    "commit": "6b9844dd95f5fdc6f3518239da523c6f004bc871",
+    "repository": "https://github.com/enactic/dora-openarm-kinematics"
+  },
+  {
+    "path": "OpenArmVisionGrasping/06_data_collection/dora-openarm-data-collection/nodes/dora-openarm-mujoco",
+    "commit": "cbe672b08bfe7e95b58708f21360d774b1db1a91",
+    "repository": "https://github.com/enactic/dora-openarm-mujoco"
+  },
+  {
+    "path": "OpenArmVisionGrasping/06_data_collection/dora-openarm-data-collection/nodes/dora-openarm-quitter",
+    "commit": "f09aefac3a22a2c29d4b93515e2e4c05a9d29c53",
+    "repository": "https://github.com/enactic/dora-openarm-quitter"
+  },
+  {
+    "path": "OpenArmVisionGrasping/06_data_collection/dora-openarm-data-collection/nodes/dora-openarm-vr",
+    "commit": "072ce98d9c1d781e4b42626639c48f5c8f2ba8ee",
+    "repository": "https://github.com/enactic/dora-openarm-vr"
+  },
+  {
+    "path": "OpenArmVisionGrasping/06_data_collection/dora-openarm-data-collection/nodes/dora-openarm-webxr",
+    "commit": "abd6a1f7c18d3a0a8ca5e8d67c2c896d449bea86",
+    "repository": "https://github.com/enactic/dora-openarm-webxr"
+  },
+  {
+    "path": "OpenArmVisionGrasping/06_data_collection/dora-openarm-data-collection/nodes/dora-opencv-image-splitter",
+    "commit": "987799eea7f46106a2d1d5377ff04b9340172553",
+    "repository": "https://github.com/enactic/dora-opencv-image-splitter"
+  }
+]

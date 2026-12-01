@@ -1,0 +1,584 @@
+import logging
+import pathlib
+import time
+
+import mujoco
+import numpy as np
+import openarm_can as oa
+import openarm_driver
+from openarm_driver import driver as base_driver
+
+
+logger = logging.getLogger(__name__)
+
+
+class GravityCompensatedDriver(
+    openarm_driver.SingleArmDriver
+):
+    """
+    OpenArm driver with optional MuJoCo gravity feedforward.
+
+    Safety design:
+    - startup/stop use the original driver behaviour
+    - dry-run calculates gravity but sends ZERO feedforward torque
+    - gravity scale is limited to [0, 1]
+    - feedforward torque is additionally clipped to +/- 2 Nm
+      during the current validation stage
+    """
+
+    GRAVITY_TORQUE_LIMIT_NM = 2.0
+
+    def __init__(
+        self,
+        arm_side,
+        config=None,
+        kps=None,
+        kds=None,
+        safety_checker=None,
+        can_interface=None,
+        gravity_model=None,
+        gravity_scale=0.0,
+        gravity_dry_run=False,
+    ):
+        if gravity_model is None:
+            raise ValueError(
+                "gravity_model must be provided"
+            )
+
+        self.gravity_model_path = pathlib.Path(
+            gravity_model
+        ).resolve()
+
+        if not self.gravity_model_path.exists():
+            raise FileNotFoundError(
+                f"Gravity model not found: "
+                f"{self.gravity_model_path}"
+            )
+
+        self.gravity_scale = float(
+            gravity_scale
+        )
+
+        if not (
+            0.0
+            <= self.gravity_scale
+            <= 1.0
+        ):
+            raise ValueError(
+                "gravity_scale must be "
+                "between 0.0 and 1.0"
+            )
+
+        self.gravity_dry_run = bool(
+            gravity_dry_run
+        )
+
+        # ----------------------------------------------------
+        # Load MuJoCo model BEFORE enabling gravity control.
+        # ----------------------------------------------------
+
+        self._gravity_model = (
+            mujoco.MjModel.from_xml_path(
+                str(
+                    self.gravity_model_path
+                )
+            )
+        )
+
+        self._gravity_data = mujoco.MjData(
+            self._gravity_model
+        )
+
+        if arm_side == "right_arm":
+            prefix = "openarm_right"
+        elif arm_side == "left_arm":
+            prefix = "openarm_left"
+        else:
+            raise ValueError(
+                f"Unsupported arm_side: "
+                f"{arm_side}"
+            )
+
+        self._gravity_qpos_adrs = []
+        self._gravity_dof_adrs = []
+
+        for joint_index in range(
+            1,
+            8,
+        ):
+            joint_name = (
+                f"{prefix}_joint"
+                f"{joint_index}"
+            )
+
+            joint_id = mujoco.mj_name2id(
+                self._gravity_model,
+                mujoco.mjtObj.mjOBJ_JOINT,
+                joint_name,
+            )
+
+            if joint_id < 0:
+                raise RuntimeError(
+                    f"Joint not found "
+                    f"in MuJoCo model: "
+                    f"{joint_name}"
+                )
+
+            self._gravity_qpos_adrs.append(
+                int(
+                    self._gravity_model
+                    .jnt_qposadr[
+                        joint_id
+                    ]
+                )
+            )
+
+            self._gravity_dof_adrs.append(
+                int(
+                    self._gravity_model
+                    .jnt_dofadr[
+                        joint_id
+                    ]
+                )
+            )
+
+        self._finger_qpos_adrs = []
+
+        for finger_index in (
+            1,
+            2,
+        ):
+            finger_name = (
+                f"{prefix}"
+                f"_finger_joint"
+                f"{finger_index}"
+            )
+
+            finger_id = (
+                mujoco.mj_name2id(
+                    self._gravity_model,
+                    mujoco.mjtObj.mjOBJ_JOINT,
+                    finger_name,
+                )
+            )
+
+            if finger_id >= 0:
+                self._finger_qpos_adrs.append(
+                    int(
+                        self._gravity_model
+                        .jnt_qposadr[
+                            finger_id
+                        ]
+                    )
+                )
+
+        self._gravity_active = False
+        self._last_gravity_log_s = 0.0
+
+        # ----------------------------------------------------
+        # Initialize the original real OpenArm driver.
+        # ----------------------------------------------------
+
+        super().__init__(
+            arm_side=arm_side,
+            config=config,
+            kps=kps,
+            kds=kds,
+            safety_checker=safety_checker,
+            can_interface=can_interface,
+        )
+
+        print(
+            "[GRAVITY] model loaded: "
+            + str(
+                self.gravity_model_path
+            ),
+            flush=True,
+        )
+
+        print(
+            "[GRAVITY] mode="
+            + (
+                "DRY-RUN"
+                if self.gravity_dry_run
+                else "ACTIVE"
+            )
+            + " | scale="
+            + f"{self.gravity_scale:.3f}"
+            + " | torque_limit="
+            + f"{self.GRAVITY_TORQUE_LIMIT_NM:.2f} Nm",
+            flush=True,
+        )
+
+    def start(self):
+        """
+        Use the original startup trajectory without gravity FF.
+
+        Gravity becomes active only AFTER normal startup succeeds.
+        """
+        self._gravity_active = False
+
+        result = super().start()
+
+        if result:
+            self._gravity_active = True
+
+            print(
+                "[GRAVITY] enabled after "
+                "normal arm startup",
+                flush=True,
+            )
+
+        return result
+
+    def stop(self):
+        """
+        Disable gravity FF before the original stop sequence.
+        """
+        self._gravity_active = False
+
+        return super().stop()
+
+    def _compute_gravity_torque(
+        self,
+    ):
+        """
+        Calculate static gravity/bias torque from the latest real qpos.
+
+        qvel in the MuJoCo model is forced to zero so that this diagnostic
+        compensation is dominated by gravity rather than velocity terms.
+        """
+
+        gravity = np.zeros(
+            7,
+            dtype=np.float64,
+        )
+
+        if self.latest_state is None:
+            return gravity
+
+        qpos = np.asarray(
+            self.latest_state["qpos"],
+            dtype=np.float64,
+        ).reshape(-1)
+
+        if qpos.shape[0] < 7:
+            return gravity
+
+        if not np.all(
+            np.isfinite(
+                qpos[:7]
+            )
+        ):
+            return gravity
+
+        data = self._gravity_data
+
+        data.qpos[:] = 0.0
+        data.qvel[:] = 0.0
+
+        for i in range(7):
+            data.qpos[
+                self._gravity_qpos_adrs[
+                    i
+                ]
+            ] = qpos[i]
+
+        # Approximate the two MuJoCo finger coordinates
+        # using the real gripper motor position.
+        if (
+            qpos.shape[0] >= 8
+            and np.isfinite(
+                qpos[7]
+            )
+        ):
+            for qpos_adr in (
+                self._finger_qpos_adrs
+            ):
+                data.qpos[
+                    qpos_adr
+                ] = qpos[7]
+
+        mujoco.mj_forward(
+            self._gravity_model,
+            data,
+        )
+
+        for i in range(7):
+            gravity[i] = (
+                data.qfrc_bias[
+                    self._gravity_dof_adrs[
+                        i
+                    ]
+                ]
+            )
+
+        if not np.all(
+            np.isfinite(
+                gravity
+            )
+        ):
+            print(
+                "[GRAVITY] invalid gravity "
+                "vector -> using zeros",
+                flush=True,
+            )
+
+            gravity[:] = 0.0
+
+        return gravity
+
+    def _build_feedforward(
+        self,
+    ):
+        gravity = (
+            self._compute_gravity_torque()
+        )
+
+        torque_ff = (
+            self.gravity_scale
+            * gravity
+        )
+
+        torque_ff = np.clip(
+            torque_ff,
+            -self.GRAVITY_TORQUE_LIMIT_NM,
+            self.GRAVITY_TORQUE_LIMIT_NM,
+        )
+
+        return (
+            gravity,
+            torque_ff,
+        )
+
+    def _maybe_print_gravity(
+        self,
+        gravity,
+        torque_ff,
+    ):
+        now = time.monotonic()
+
+        if (
+            now
+            - self._last_gravity_log_s
+            < 1.0
+        ):
+            return
+
+        self._last_gravity_log_s = now
+
+        mode = (
+            "DRY"
+            if self.gravity_dry_run
+            else "ACTIVE"
+        )
+
+        print(
+            f"[GRAVITY {mode}] "
+            "gravity = ["
+            + ", ".join(
+                f"{v:+.3f}"
+                for v in gravity
+            )
+            + "]",
+            flush=True,
+        )
+
+        print(
+            f"[GRAVITY {mode}] "
+            "ff      = ["
+            + ", ".join(
+                f"{v:+.3f}"
+                for v in torque_ff
+            )
+            + "]",
+            flush=True,
+        )
+
+    def send_position(
+        self,
+        position,
+    ):
+        """
+        Send position command.
+
+        In dry-run:
+            calculate gravity FF
+            print it
+            call original send_position()
+            => real torque feedforward remains ZERO
+
+        In active mode:
+            retain original position safety checks
+            add gravity torque to MIT tau field
+        """
+
+        if not self._gravity_active:
+            return super().send_position(
+                position
+            )
+
+        (
+            gravity,
+            torque_ff,
+        ) = self._build_feedforward()
+
+        self._maybe_print_gravity(
+            gravity,
+            torque_ff,
+        )
+
+        # ----------------------------------------------------
+        # DRY RUN:
+        #
+        # Important:
+        # use the original driver unchanged.
+        # No gravity torque reaches the real motors.
+        # ----------------------------------------------------
+
+        if self.gravity_dry_run:
+            return super().send_position(
+                position
+            )
+
+        # ----------------------------------------------------
+        # ACTIVE gravity compensation.
+        #
+        # The section below preserves the original driver's
+        # safety checker and command bookkeeping.
+        # ----------------------------------------------------
+
+        command_time_s = (
+            time.monotonic()
+        )
+
+        if (
+            self._safety_stop_reason
+            is not None
+        ):
+            self._warn_safety_stop(
+                command_time_s
+            )
+            return False
+
+        elapsed_s = max(
+            command_time_s
+            - self.last_command_time_s,
+            0.0,
+        )
+
+        dt_s = min(
+            elapsed_s,
+            base_driver.MAX_COMMAND_DT_S,
+        )
+
+        checked_result = (
+            self.safety_checker.check(
+                position,
+                driver=self,
+                dt_s=dt_s,
+            )
+        )
+
+        if not checked_result.is_safe:
+
+            if (
+                checked_result.force_stop
+            ):
+                self._safety_stop_reason = (
+                    checked_result.message
+                )
+
+                self._warn_safety_stop(
+                    command_time_s
+                )
+
+                return False
+
+            if (
+                checked_result
+                .fixed_joint_positions
+                is not None
+            ):
+                position = (
+                    checked_result
+                    .fixed_joint_positions
+                )
+
+        target_pos = np.array(
+            position,
+            dtype=float,
+        )
+
+        torque_command = np.zeros(
+            self.num_mit_motors,
+            dtype=np.float64,
+        )
+
+        n_arm = min(
+            7,
+            self.num_mit_motors,
+        )
+
+        torque_command[
+            :n_arm
+        ] = torque_ff[
+            :n_arm
+        ]
+
+        mit_params = [
+            oa.MITParam(
+                self.kps[i],
+                self.kds[i],
+                target_pos[i]
+                + self.joint_offsets[i],
+                0.0,
+                float(
+                    torque_command[i]
+                ),
+            )
+            for i in range(
+                self.num_mit_motors
+            )
+        ]
+
+        dispatch_timestamp_ns = (
+            time.time_ns()
+        )
+
+        self.openarm.get_arm().mit_control_all(
+            mit_params
+        )
+
+        if self.gripper_posforce:
+            self.openarm.get_gripper().set_position(
+                target_pos[-1]
+                + self.joint_offsets[-1],
+                speed_rad_s=(
+                    self.gripper_posforce_limits[
+                        0
+                    ]
+                ),
+                torque_pu=(
+                    self.gripper_posforce_limits[
+                        1
+                    ]
+                    / 4.5
+                ),
+            )
+
+        self.last_command = target_pos
+
+        self.last_command_time_s = (
+            command_time_s
+        )
+
+        self.last_command_dispatch_timestamp_ns = (
+            dispatch_timestamp_ns
+        )
+
+        self.set_latest_state(
+            timeout_us=300
+        )
+
+        return True

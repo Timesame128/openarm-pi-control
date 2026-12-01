@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>openarm_left_real</name><version>0.1.0</version>
+  <description>Bounded unified left-arm and raw gripper-motor ROS2 hardware.</description>
+  <maintainer email="local@example.invalid">Local robot operator</maintainer>
+  <license>Apache-2.0</license>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <depend>hardware_interface</depend><depend>pluginlib</depend>
+  <depend>rclcpp</depend><depend>rclcpp_lifecycle</depend>
+  <depend>std_msgs</depend><depend>std_srvs</depend>
+  <exec_depend>controller_manager</exec_depend>
+  <exec_depend>joint_state_broadcaster</exec_depend>
+  <exec_depend>joint_trajectory_controller</exec_depend>
+  <exec_depend>openarm_description</exec_depend>
+  <exec_depend>xacro</exec_depend><exec_depend>launch_ros</exec_depend>
+  <export><build_type>ament_cmake</build_type></export>
+</package>

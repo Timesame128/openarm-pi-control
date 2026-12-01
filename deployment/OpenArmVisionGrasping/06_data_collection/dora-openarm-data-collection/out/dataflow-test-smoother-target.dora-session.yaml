@@ -1,0 +1,13 @@
+build_id: 01a11e9d-4c99-740e-8724-bd6fd7034c6f
+session_id: 01a11e9d-3994-7e29-ac47-85dee87abd9f
+git_sources: {}
+local_build:
+  node_working_dirs:
+    fk: /home/myra/Projects/OpenArmVisionGrasping/06_data_collection/dora-openarm-data-collection
+    follower-right: /home/myra/Projects/OpenArmVisionGrasping/06_data_collection/dora-openarm-data-collection
+    ik: /home/myra/Projects/OpenArmVisionGrasping/06_data_collection/dora-openarm-data-collection
+    keyboard: /home/myra/Projects/OpenArmVisionGrasping/06_data_collection/dora-openarm-data-collection
+    smoother: /home/myra/Projects/OpenArmVisionGrasping/06_data_collection/dora-openarm-data-collection
+  python_env_dirs: {}
+  confined_nodes: []
+build_fingerprint: 7ba3df56a919658d

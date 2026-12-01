@@ -1,0 +1,175 @@
+"""P1c bounded active observation execution. Native requires a reviewed permit."""
+import copy
+import datetime
+import json
+from pathlib import Path
+import time
+
+import numpy as np
+
+from active_policy import ActivePolicyPipeline
+from async_worker import AsyncWorker
+from episode_contract import CONTRACT,bind_episode
+from observations import sha256
+from runtime_core import RuntimeActuationCore
+from runtime_fake import FakeBus,FakeLeftDevice
+from runtime_model_guard import RuntimeModelGuard
+from runtime_owner import RuntimeOwner
+from runtime_scope import RuntimeScope,proposed_scope,canonical
+from runtime_services import BoundedRecorder,RealClock,record_value,runtime_signal_handlers
+from scoped_references import ScopedNativeProvider,ScopedReturn
+from verify_scoped_runtime import load_scoped_bundle,QuasistaticResponse
+
+PROGRAM_FILES=['active_policy.py','active_runtime.py','episode_contract.py','camera_source.py','ingress.py',
+    'runtime_core.py','runtime_owner.py','native_can.py','native_watchdog.py','runtime_model_guard.py',
+    'runtime_scope.py','scoped_references.py','encode_only.py','async_worker.py','observations.py','main.py',
+    'verify_scoped_runtime.py','p1_review.py','p1_reference.py','buffer_binding.py','runtime_services.py','execution_journal.py','baseline.py',
+    'cartesian_reference.py','control_clock.py','persistent_gripper.py','runtime_fake.py','fixtures/active_stdio_fixture.py']
+PROMPT='Grasp the upright empty red-cap water bottle. It is approximately 25 cm in front of the initially positioned gripper on a 12.5 cm high platform. The bottle is about 20 cm tall and 6.5 cm in diameter.'
+
+
+def prepare_active_runtime(manifest,p1_review,pose_state,output):
+    output=Path(output);output.mkdir(parents=True,exist_ok=False)
+    bundle=load_scoped_bundle(manifest,p1_review);pose=json.loads(Path(pose_state).read_text())
+    if not pose['passed'] or pose['control_frames_transmitted']!=0 or pose['final']['motor_status_codes']!=[0]*8:raise ValueError('Require a real disabled query-only pose binding')
+    scope=RuntimeScope(proposed_scope(bundle['modules'],pose['final']['qpos_rad'],seed_sha256=sha256(pose_state),
+        scene_sha256=bundle['scope'].value['scene_sha256'],reference_speed_deg_s=.25,return_settle_deadline_s=10.,following_governor=True),bundle['modules'])
+    guard=RuntimeModelGuard(bundle['modules'],bundle['g'],bundle['dynamics'],scope,bundle['previous']['historical_support_residual']['maximum_abs_torque_residual_nm'])
+    sample=dict(q=scope.start[:7],velocity=np.zeros(7),scope_sha256=scope.sha256)
+    model=guard.review(sample,dict(feedback=pose['final']),scope.start)
+    plan=bind_episode(scope.bind_plan(bundle['modules']['plan']),CONTRACT)
+    value=dict(schema='pi05_p1c_preparation_v1',passed=True,manifest=str(Path(manifest).resolve()),p1_review=str(Path(p1_review).resolve()),
+        pose_state=str(Path(pose_state).resolve()),pose_sha256=sha256(pose_state),scope=scope.value,plan=plan,
+        startup_model_review=model,contract=CONTRACT,prompt=PROMPT,
+        source_sha256={n:sha256(Path(__file__).parent/n) for n in PROGRAM_FILES},hardware_authorized=False)
+    external=[bundle['modules']['root']/s for s in ['ros2_multicam_20261019/camera_io.py','pi_left_libero_contract_20261020/registered_calibration.py','pi_left_adapter_20261019/adapter.py']]
+    value['external_source_sha256']={str(f):sha256(f) for f in external}
+    sources=output/'sources';sources.mkdir()
+    for name in PROGRAM_FILES:
+        target=sources/name;target.parent.mkdir(parents=True,exist_ok=True)
+        target.write_bytes((Path(__file__).parent/name).read_bytes())
+    value['preparation_sha256']=canonical(value)
+    (output/'preparation.json').write_text(json.dumps(record_value(value),indent=2,ensure_ascii=False));return value
+
+
+def load_preparation(path):
+    p=json.loads(Path(path).read_text());claimed=p.pop('preparation_sha256')
+    if canonical(p)!=claimed:raise ValueError('Preparation identity changed')
+    p['preparation_sha256']=claimed
+    for name,digest in p['source_sha256'].items():
+        if sha256(Path(__file__).parent/name)!=digest:raise ValueError('Prepared program changed: '+name)
+    for path,digest in p['external_source_sha256'].items():
+        if sha256(path)!=digest:raise ValueError('Prepared external source changed: '+path)
+    if sha256(p['pose_state'])!=p['pose_sha256'] or p['contract']!=CONTRACT:raise ValueError('Pose/episode contract changed')
+    bundle=load_scoped_bundle(p['manifest'],p['p1_review']);bundle['scope']=RuntimeScope(p['scope'],bundle['modules'])
+    bundle['guard']=RuntimeModelGuard(bundle['modules'],bundle['g'],bundle['dynamics'],bundle['scope'],bundle['previous']['historical_support_residual']['maximum_abs_torque_residual_nm'])
+    if bind_episode(bundle['scope'].bind_plan(bundle['modules']['plan']),CONTRACT)!=p['plan']:raise ValueError('Runtime plan changed')
+    return p,bundle
+
+
+class SyntheticCamera:
+    def __init__(self):self.closed=False;self.frames=0
+    def read(self):
+        self.frames+=1;return time.time_ns()-1_000_000,np.zeros((480,640,3),np.uint8),(640,480)
+    def close(self):self.closed=True
+    def summary(self):return dict(synthetic=True,frames=self.frames,closed=self.closed)
+
+
+def next_control_deadline(owner):
+    # Provider setup/snapshot may occur AFTER the cycle begins. Schedule after
+    # the last actual reference/buffer sample too; never shorten its 50ms
+    # interval or rewrite timestamps to fit the nominal cycle start.
+    anchor=owner.last_tick
+    if owner.last_sample is not None:
+        anchor=max(anchor,owner._monotonic_for_wall(owner.last_sample['sampled_ns']))
+    return anchor+50_500_000
+
+
+def run_active_runtime(*,preparation,output,authorization=None,endpoint='ws://127.0.0.1:18901'):
+    p,bundle=load_preparation(preparation);native=authorization is not None
+    output=Path(output);output.mkdir(parents=True,exist_ok=False);scope=bundle['scope'];modules=bundle['modules'];clock=RealClock()
+    result=dict(schema='pi05_p1c_active_runtime_v1',passed=False,hardware_control=native,actual_can_frames=0,error=None,
+        right_arm_read=False,right_arm_commanded=False,preparation_sha256=p['preparation_sha256'],plan_sha256=p['plan']['plan_sha256'])
+    owner=None;pipeline=None;provider=None;input_error=None;policy_start=None;policy_states=[];encoded_rows=[]
+    if native:
+        from native_can import NativeLeftDevice,NativePermit,native_modules
+        a=json.loads(Path(authorization).read_text())
+        if a.get('preparation_sha256')!=p['preparation_sha256']:raise PermissionError('Authorization does not bind this prepared program')
+        permit=NativePermit(p['plan']['plan_sha256'],authorization=a,scene_sha256=scope.value['scene_sha256']);scope.require_native_binding(a,permit.scene_sha256)
+        device=NativeLeftDevice(native_modules(p['manifest']),permit);lease=modules['root']/'left_arm_commissioning/can1-control.lock'
+        response=None
+    else:
+        response=QuasistaticResponse(modules,bundle['dynamics'],scope,clock.wall_ns())
+        device=FakeLeftDevice(FakeBus(scope.start),clock,response_model=response);lease=output/'fake_owner.lock'
+    recorder=BoundedRecorder(output/'runtime_events.jsonl')
+    def factory(row):return RuntimeActuationCore(modules,bundle['g'].model,row,bundle['dynamics'],runtime_scope=scope,model_guard=bundle['guard'],episode_contract=CONTRACT)
+    def review(state):
+        if np.max(np.abs(np.asarray(state['qpos_rad'])-scope.start))>.003:raise ValueError('Current disabled pose differs from the reviewed start')
+        bundle['guard'].review(dict(q=scope.start[:7],velocity=np.zeros(7),scope_sha256=scope.sha256),dict(feedback=state),scope.start)
+        first_refresh=True
+        def refresh_preflight():
+            nonlocal first_refresh
+            if native and first_refresh:device.begin_disabled_handshake(owner.epoch)
+            first_refresh=False
+            return owner._snapshot()
+        pipeline.prepare(refresh_preflight)
+        return dict(passed=True,scope='reviewed_native_start' if native else 'fake_only',
+            plan_sha256=p['plan']['plan_sha256'],scene_sha256=scope.value['scene_sha256'])
+    owner=RuntimeOwner(device=device,clock=clock,lease_path=lease,recorder=recorder,core_factory=factory,preflight_review=review)
+    synthetic={}
+    if not native:
+        def worker():
+            return AsyncWorker([str(modules['root']/'.venv/bin/python'),'-u',str(Path(__file__).parent/'fixtures/active_stdio_fixture.py'),'--run',str(output/'pipeline')],output/'pipeline/mock_worker.stderr.log')
+        synthetic=dict(stream_factory=lambda:{'main':SyntheticCamera(),'left_wrist':SyntheticCamera()},encoder=lambda raw:np.r_[.123,np.zeros(7)],worker_factory=worker,synthetic=True)
+    # Geometry is already bound by P1 inputs; use its exact URDF for state mapping.
+    geometry=Path(p['p1_review']).parents[2]/'pi_left_bottle_task_v2_20261027_cj31od5n/approach_preparation/scene/geometry/geometry.urdf'
+    pipeline=ActivePolicyPipeline(modules=modules,owner=owner,geometry=geometry,output=output/'pipeline',prompt=p['prompt'],endpoint=endpoint,max_requests=CONTRACT['maximum_requests'],**synthetic)
+    # Construct the IK/reference object while disabled. Activation after READY
+    # only releases already parked input threads, before waiting for a tick.
+    provider=ScopedNativeProvider(modules,bundle['g'].model,bundle['registration'],scope,owner.session,event_factory=pipeline.row_source)
+    try:
+        with runtime_signal_handlers(owner):
+            owner.start()
+            if response is not None:response.start_ns=owner.core.start_ns;response.last_ns=owner.core.start_ns
+            while not owner.closed:
+                if owner.phase=='READY' and policy_start is None:
+                    pipeline.start();policy_start=clock.wall_ns()
+                target=next_control_deadline(owner);wait=(target-clock.monotonic_ns())/1e9
+                if wait>0:time.sleep(wait)
+                if clock.wall_ns()-owner.core.start_ns>CONTRACT['maximum_total_s']*1e9:raise ValueError('Bounded total runtime exhausted')
+                if pipeline.fault() and owner.phase=='RAMPING':raise RuntimeError(pipeline.fault())
+                if owner.phase in ('READY','RUNNING') and policy_start is not None:
+                    input_error=input_error or pipeline.fault()
+                    if input_error or clock.wall_ns()-policy_start>=CONTRACT['maximum_policy_s']*1e9:
+                        pipeline.suspend();owner.request_return()
+                def return_factory(seed,state,now):return ScopedReturn(scope,seed,state,now)
+                encoded=owner.step(provider if policy_start is not None else None,return_factory=return_factory)
+                if owner.phase=='RUNNING' and encoded is not None:
+                    policy_states.append(copy.deepcopy(owner.last_feedback));encoded_rows.append(encoded)
+            result['owner']=owner.summary()
+    except Exception as exc:result['error']=repr(exc)
+    finally:
+        pipeline.suspend()
+        if not owner.closed:owner.stop()
+        result['owner']=owner.summary()
+        try:result['pipeline']=pipeline.close()
+        except Exception as exc:result['pipeline_close_error']=repr(exc)
+        if native:
+            result['actual_can_frames']=device.actual_frames
+            result['native_audit']=dict(counts=dict(device.audit.counts),unexpected=device.audit.unexpected,errors=device.audit.can_errors) if device.audit else None
+            result['native_feedback_metrics']=getattr(device,'final_feedback_metrics',None)
+            result['native_bus_before_close']=getattr(device,'final_bus_status',None)
+    q=np.asarray([s['qpos_rad'] for s in policy_states]);references=np.asarray([e['sampled_reference_raw'] for e in encoded_rows])
+    ranges=np.ptp(q,axis=0) if len(q) else np.zeros(8);tracking=np.max(np.abs(q-references),axis=0) if len(q) else np.ones(8)
+    result.update(active_feedback_samples=len(q),policy_range_rad=ranges.tolist(),maximum_tracking_error_rad=tracking.tolist(),
+        measurable_arm_motion=bool(np.any(ranges[[0,2,3,4,5,6]]>=2*25/65535-1e-10)),input_error=input_error,
+        scene_contact_authorized=False,operator_observation_pending=native,
+        timestamps_and_generations_are_not_promoted_from_readonly=True)
+    o=result['owner'];pipe=result.get('pipeline',{})
+    result['passed']=bool(result['error'] is None and not input_error and not o['fault'] and o['disabled_confirmed'] and o['return_completed'] and
+        pipe.get('responses',0)>=2 and pipe.get('accepted',0)>=2 and len(pipeline.row_source.rows)>2 and any(r>0 for _,r in pipeline.row_source.rows) and not pipe.get('close_errors') and not result.get('pipeline_close_error'))
+    result['hardware_qualification_pending_operator']=bool(native and result['passed'] and result['measurable_arm_motion'] and np.all(tracking[:7]<=np.deg2rad(.25)))
+    if native:
+        result['software_and_return_passed']=result['passed']
+        result['passed']=result['hardware_qualification_pending_operator']
+    (output/'summary.json').write_text(json.dumps(record_value(result),indent=2,allow_nan=False));return result

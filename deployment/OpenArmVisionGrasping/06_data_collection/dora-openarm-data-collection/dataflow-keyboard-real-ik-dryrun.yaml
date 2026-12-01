@@ -1,0 +1,77 @@
+nodes:
+
+# ==========================================================
+# Real OpenArm - feedback only during IK dry-run
+# ==========================================================
+
+- id: follower-right
+  build: pip install -e nodes/dora-openarm
+  path: dora-openarm
+
+  args: >-
+    --side right
+    --can-interface can0
+    --config openarm_cell_higher_pd_zero_offset
+    --start-on-startup
+
+  inputs:
+    request_position: dora/timer/millis/50
+
+  outputs:
+    - position
+    - status
+
+# ==========================================================
+# FK
+# ==========================================================
+
+- id: fk
+  build: pip install -e nodes/dora-openarm-kinematics
+  path: dora-openarm-fk
+  args: "--mode right"
+
+  inputs:
+    position_right: follower-right/position
+
+  outputs:
+    - pose_right
+    - status
+
+# ==========================================================
+# Keyboard
+# ==========================================================
+
+- id: keyboard
+  build: pip install -e nodes/dora-openarm-keyboard
+  path: dora-openarm-keyboard
+
+  inputs:
+    initial_pose: fk/pose_right
+    current_position: follower-right/position
+    ik_position_right: ik/position_right
+
+  outputs:
+    - target_right
+    - move_position_right
+
+# ==========================================================
+# IK
+# ==========================================================
+
+- id: ik
+  build: pip install -e nodes/dora-openarm-kinematics
+  path: dora-openarm-ik
+
+  args: "--mode right --tick-hz 250 --limit-velocity"
+
+  inputs:
+    target_right: keyboard/target_right
+
+    # Synchronize IK internal configuration
+    # with real right-arm qpos.
+    position_right: follower-right/position
+
+  outputs:
+    - position_right
+    - position_left
+    - status

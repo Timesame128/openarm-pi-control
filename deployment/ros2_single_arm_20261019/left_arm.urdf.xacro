@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="openarm_left_mock">
+  <xacro:include filename="$(find openarm_description)/assets/robot/openarm_v2.0/urdf/utils/openarm_v20_robot.xacro" />
+  <xacro:property name="config_root" value="$(find openarm_description)/assets/robot/openarm_v2.0/config" />
+  <xacro:property name="preset" value="${xacro.load_yaml(config_root + '/robot_presets/left_arm_with_pinch_gripper.yaml')}" />
+  <xacro:openarm_v20_robot config_root="${config_root}" robot_preset="${preset}"
+    collapse_internal_empty_links="true" emit_grasp_frame="false" />
+</robot>

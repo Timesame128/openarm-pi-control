@@ -1,0 +1,252 @@
+"""真实can1适配：同一SDK/NativeFeedback所有者；只读权限不能运动或停用电机。"""
+from collections import Counter
+import gc
+import hashlib
+import importlib
+import multiprocessing as mp
+import os
+from pathlib import Path
+import socket
+import struct
+import time
+
+from runtime_fake import PartialFakeSend
+
+
+class NativePermit:
+    """只读入口固定使用read_only。live只能由具体有效的硬件方案显式构建。"""
+    def __init__(self,plan_sha256,*,authorization=None,scene_sha256=None,now=time.time):
+        self.plan_sha256=plan_sha256;self.authorization=authorization;self.scene_sha256=scene_sha256;self.now=now
+        if authorization is not None:self.require('enable')
+    @property
+    def read_only(self):return self.authorization is None
+    def require(self,action):
+        if action=='query':return
+        if self.read_only:raise PermissionError('Read-only CAN capability prohibits '+action)
+        a=self.authorization
+        if (a.get('hardware_execution_authorized') is not True or a.get('operator_present_and_path_clear') is not True
+                or a.get('plan_sha256')!=self.plan_sha256 or a.get('scene_sha256')!=self.scene_sha256
+                or not isinstance(self.scene_sha256,str) or len(self.scene_sha256)!=64
+                or a.get('scope')!='continuous_left_runtime' or a.get('right_arm_commanded') is not False):
+            raise PermissionError('Native runtime requires a concrete reviewed hardware scope')
+        # 已启动的授权即使到期也必须能停用；永不因到期而阻挡安全停机。
+        if action!='disable' and not self.now()<a.get('expires_at_unix',0)<=self.now()+900:
+            raise PermissionError('Native runtime authorization expired or unbounded')
+
+
+class NativeFence:
+    def __init__(self):
+        ctx=mp.get_context('spawn');self.fenced=ctx.Value('i',0);self.trip_reason=ctx.Value('i',0)
+        self.emergency_count=ctx.Value('i',0);self.worker_sdk_imported=ctx.Value('i',0)
+        self.emergency_errors=ctx.Value('i',0);self.off_verified_ns=ctx.Value('q',0)
+
+
+def packet_bytes(packet):return int(packet.send_can_id),bytes(packet.data)
+
+
+def restore_mit_params(packet,motor,oa):
+    """从审计字节回到SDK参数的量化格内点，并逐字节证明再次编码完全一致。"""
+    b=bytes.fromhex(packet['payload_hex'])
+    if len(b)!=8 or int(packet['can_id'])!=int(motor.get_send_can_id()):raise ValueError('Wrong audited MIT packet identity')
+    codes=[(b[0]<<8)|b[1],(b[2]<<4)|(b[3]>>4),((b[3]&15)<<8)|b[4],(b[5]<<4)|(b[6]>>4),((b[6]&15)<<8)|b[7]]
+    lim=oa.Motor.get_limit_param(motor.get_motor_type()) if hasattr(motor,'get_motor_type') else None
+    if lim is None:raise ValueError('SDK motor type is required for exact packet restoration')
+    def inside(code,lo,hi,bits):
+        levels=(1<<bits)-1
+        return hi if code==levels else lo+(code+.25)*(hi-lo)/levels
+    q=inside(codes[0],-lim.pMax,lim.pMax,16);v=inside(codes[1],-lim.vMax,lim.vMax,12)
+    kp=inside(codes[2],0.,500.,12);kd=inside(codes[3],0.,5.,12);tau=inside(codes[4],-lim.tMax,lim.tMax,12)
+    param=oa.MITParam(kp,kd,q,v,tau)
+    encoded=oa.CanPacketEncoder.create_mit_control_command(motor,param)
+    if packet_bytes(encoded)!=(packet['can_id'],b):raise ValueError('Restored SDK MIT bytes differ from the audited vector')
+    return param
+
+
+class QueryFrameAudit:
+    """被动监视同一所有者的本机帧；只读时只允许官方状态/模式查询。"""
+    def __init__(self,*,read_only=True,sock=None):
+        self.read_only=read_only;self.counts=Counter();self.unexpected=[];self.can_errors=[]
+        self.sock=sock or socket.socket(socket.AF_CAN,socket.SOCK_RAW,socket.CAN_RAW)
+        if sock is None:
+            try:
+                self.sock.setsockopt(socket.SOL_CAN_RAW,socket.CAN_RAW_FD_FRAMES,1)
+                self.sock.setsockopt(socket.SOL_CAN_RAW,socket.CAN_RAW_RECV_OWN_MSGS,1)
+                # Ubuntu Python未导出ERR_FILTER；本机linux/can/raw.h确认UAPI值为2。
+                # 保留错误帧订阅，不能因Python缺常量而静默省略监视。
+                self.sock.setsockopt(socket.SOL_CAN_RAW,getattr(socket,'CAN_RAW_ERR_FILTER',2),struct.pack('=I',socket.CAN_ERR_MASK))
+                self.sock.bind(('can1',));self.sock.setblocking(False)
+            except Exception:
+                self.sock.close();raise
+    @staticmethod
+    def classify(ident,data):
+        if ident==0x7ff and len(data)==8 and data[0] in range(1,9) and data[1:]==b'\x00\xcc\x00\x00\x00\x00\x00':return 'state_query'
+        if ident==0x7ff and len(data)==8 and data[0] in range(1,9) and data[1:]==b'\x00\x33\x0a\x00\x00\x00\x00':return 'mode_query'
+        if ident in range(1,9) and len(data)==8:
+            if data==b'\xff'*7+b'\xfc':return 'enable'
+            if data==b'\xff'*7+b'\xfd':return 'disable'
+            if data[:7]==b'\xff'*7:return 'prohibited_special_command'
+            return 'mit'
+        return 'unexpected'
+    def observe(self,frame,flags):
+        if len(frame)<16:raise ValueError('Short CAN audit frame')
+        ident,length=struct.unpack_from('=IB',frame);data=frame[8:8+length]
+        if ident&socket.CAN_ERR_FLAG:
+            # 保留驱动错误类/原始数据；不能把故障只压成一句文字，也不能静默忽略。
+            detail=dict(can_id=ident,payload_hex=data.hex(),flags=flags)
+            self.can_errors.append(detail);self.counts['can_error_frames']+=1
+            raise ValueError('CAN error frame observed: '+repr(detail))
+        if flags&(socket.MSG_TRUNC|socket.MSG_CTRUNC):raise ValueError('Truncated CAN audit frame')
+        if not flags&socket.MSG_DONTROUTE:
+            self.counts['remote_frames']+=1;return
+        kind=self.classify(ident,data);self.counts[kind]+=1
+        if kind in ('unexpected','prohibited_special_command') or self.read_only and kind not in ('state_query','mode_query'):
+            self.unexpected.append(dict(can_id=ident,payload_hex=data.hex(),kind=kind))
+            raise ValueError('Prohibited local CAN frame observed: '+kind)
+    def drain(self):
+        for _ in range(64):
+            try:frame,_,flags,_=self.sock.recvmsg(72,128)
+            except BlockingIOError:return
+            self.observe(frame,flags)
+        raise ValueError('Bounded CAN audit receive work exceeded')
+    def close(self):self.sock.close()
+
+
+def native_modules(manifest):
+    from encode_only import frozen_components
+    modules=frozen_components(manifest)
+    for name in ('native_feedback','can_health'):
+        module=importlib.import_module(name)
+        if Path(module.__file__).resolve()!=(modules['source']/(name+'.py')).resolve():raise ValueError('Foreign native component')
+        modules[name]=module
+    reader=importlib.import_module('read_feedback')
+    if Path(reader.__file__).resolve()!=(modules['root']/'read_feedback.py').resolve():raise ValueError('Foreign reader implementation')
+    modules['read_feedback']=reader
+    return modules
+
+
+class NativeSDKBackend:
+    """构造一次既有OpenArm+monitor；空control_modes确保不写控制模式。"""
+    def __init__(self,modules):
+        import openarm_can as oa
+        self.oa=oa;self.modules=modules;self.reader=modules['read_feedback'].open_reader('can1')
+        self.arm,self.monitor=self.reader;self.motors=self.arm.get_arm().get_motors()
+    def modes(self):
+        self.arm.set_callback_mode_all(self.oa.CallbackMode.PARAM)
+        self.arm.query_param_all(10);deadline=time.monotonic()+.25
+        while True:
+            # SDK的get_motors()返回值副本；接收后必须重新取得，构造时的副本不会更新。
+            self.arm.recv_all(0);values=[int(m.get_param(10)) for m in self.arm.get_arm().get_motors()]
+            if len(values)==8 and all(v>=0 for v in values):break
+            if time.monotonic()>deadline:raise ValueError('Fresh mode replies incomplete: '+repr(values))
+            time.sleep(.002)
+        self.arm.set_callback_mode_all(self.oa.CallbackMode.STATE)
+        while True:
+            try:self.monitor.recv(72)
+            except BlockingIOError:break
+        return values
+    def close(self):
+        self.monitor.close();self.motors=[];self.reader=None;self.arm=None;gc.collect()
+
+
+class NativeLeftDevice:
+    mode='native_can1';interface='can1';right_arm_accesses=0
+    def __init__(self,modules,permit,*,backend_factory=NativeSDKBackend,audit_factory=QueryFrameAudit):
+        self.modules=modules;self.permit=permit;self.backend_factory=backend_factory;self.audit_factory=audit_factory
+        self.backend=None;self.audit=None;self.feedback=None;self.epoch=None;self.closed=False;self.modes=[];self.can_opened=False
+        self.bus=NativeFence();self.fake_frames=0;self.preload_frames=0;self.actual_frames=0
+        self.read_calls=0;self.enable_calls=0;self.disable_calls=0;self.control_replies=False;self.state_barrier_ns=0
+    def require_live(self):self.permit.require('enable')
+    def attach(self,epoch,lease):
+        expected=(self.modules['root']/'left_arm_commissioning/can1-control.lock').resolve()
+        if lease.file is None or lease.file.closed or lease.path.resolve()!=expected or self.epoch is not None:
+            raise PermissionError('Native device requires the existing canonical exclusive can1 owner lease')
+        self.epoch=epoch
+        try:
+            self.audit=self.audit_factory(read_only=self.permit.read_only)
+            self.can_opened=True
+            self.backend=self.backend_factory(self.modules)
+            self.modes=self.backend.modes();self.audit.drain()
+            self.feedback=self.modules['native_feedback'].NativeFeedback(self.backend.reader,use_control_replies=False)
+            self.modules['can_health'].require_healthy(self.backend.arm,'native_attach')
+        except Exception:self.close(epoch);raise
+    def _check(self,epoch,action):
+        if self.closed or epoch!=self.epoch or self.backend is None:raise RuntimeError('Wrong/closed native owner')
+        self.permit.require(action)
+        if action in ('enable','mit') and self.bus.fenced.value:raise RuntimeError('Independent watchdog revoked native sender')
+    def snapshot(self,epoch):
+        self._check(epoch,'query');self.read_calls+=1;deadline=time.monotonic()+.25
+        if self.control_replies:
+            # 运行时只收MIT回复，不能等待/补发状态查询制造第二个发包节拍。
+            state=self.feedback.latest();self.audit.drain()
+            self.modules['can_health'].require_healthy(self.backend.arm,'native_control_reply')
+            state['provenance']='native_kernel_timestamp_can1'
+            return state
+        while True:
+            self.feedback.request_if_due()
+            try:
+                state=self.feedback.latest()
+                if state['timestamp_ns']>=self.state_barrier_ns:break
+            except self.modules['native_feedback'].IncompleteFeedback:pass
+            if time.monotonic()>deadline:raise ValueError('Fresh native state handshake timed out')
+            self.audit.drain();time.sleep(.002)
+        self.audit.drain();self.modules['can_health'].require_healthy(self.backend.arm,'native_snapshot')
+        state['provenance']='native_kernel_timestamp_can1'
+        self.bus.off_verified_ns.value=state['timestamp_ns'] if state['motor_status_codes']==[0]*8 else 0
+        return state
+    def enable(self,epoch):
+        self._check(epoch,'enable');self.enable_calls+=1
+        self.backend.arm.enable_all();self.state_barrier_ns=time.time_ns()
+        self.feedback.use_control_replies=False;self.feedback.last_control_end=time.monotonic()
+        self.control_replies=False
+        self.modules['can_health'].require_healthy(self.backend.arm,'native_enable')
+    def disable(self,epoch):
+        self._check(epoch,'disable');self.disable_calls+=1
+        self.backend.arm.disable_all();self.state_barrier_ns=time.time_ns()
+        self.feedback.use_control_replies=False;self.feedback.last_control_end=time.monotonic()
+        self.control_replies=False
+        self.modules['can_health'].require_healthy(self.backend.arm,'native_disable')
+    def send(self,epoch,packets,gate,*,preload=False):
+        self._check(epoch,'mit')
+        if [p['motor_id'] for p in packets]!=list(range(1,9)):raise ValueError('Complete native left vector required')
+        oa=self.backend.oa
+        if any(QueryFrameAudit.classify(p['can_id'],bytes.fromhex(p['payload_hex']))!='mit' for p in packets):
+            raise ValueError('Special commands cannot enter a native MIT vector')
+        # 所有八包先恢复并证明一致，不能发了前几包才发现后面字节不匹配。
+        params=[restore_mit_params(p,m,oa) for p,m in zip(packets,self.backend.motors)]
+        if preload and any(p['decoded_kp']!=0 or p['decoded_kd']!=0 for p in packets):raise ValueError('Nonzero native preload')
+        self.feedback.before_control();completed=0
+        for i,param in enumerate(params):
+            try:
+                self._check(epoch,'mit');gate();self._check(epoch,'mit')
+                before=self.modules['can_health'].bus_status(self.backend.arm)['writes_ok']
+                self.backend.arm.get_arm().mit_control_one(i,param)
+                status=self.modules['can_health'].bus_status(self.backend.arm)
+                if status['writes_ok']!=before+1:raise RuntimeError('SDK native write not confirmed')
+                completed+=1;self.actual_frames+=1
+                if not status['healthy']:raise RuntimeError('SDK bus became unhealthy after confirmed submission')
+            except Exception as exc:raise PartialFakeSend(str(exc),completed) from exc
+        try:
+            self.feedback.control_sent();self.feedback.use_control_replies=not preload;self.control_replies=not preload;self.audit.drain()
+        except Exception as exc:raise PartialFakeSend(str(exc),completed) from exc
+        return dict(frames_submitted_to_socket=completed,actual_can_frames=completed,
+                    hardware_acknowledged=False,transport='native_can1',feedback_is_execution_evidence=False)
+    def create_watchdog(self):
+        self.require_live()
+        from native_watchdog import NativeProcessWatchdog
+        return NativeProcessWatchdog(self.bus)
+    def bus_status(self):return self.modules['can_health'].bus_status(self.backend.arm)
+    def close(self,epoch):
+        if self.closed:return
+        if self.epoch!=epoch:raise RuntimeError('Wrong native close owner')
+        self.final_feedback_metrics=dict(getattr(self.feedback,'metrics',{}))
+        if self.backend is not None:
+            try:self.final_bus_status=self.bus_status()
+            except Exception as exc:self.final_bus_status=dict(error=repr(exc))
+        # 只读关闭绝不调用disable。先释放SDK，再审计析构阶段，最后关闭被动监视。
+        self.feedback=None
+        if self.backend is not None:self.backend.close();self.backend=None
+        try:
+            if self.audit is not None:time.sleep(.01);self.audit.drain()
+        finally:
+            if self.audit is not None:self.audit.close()
+            self.closed=True

@@ -1,0 +1,897 @@
+import math
+import tkinter as tk
+
+import dora
+import pyarrow as pa
+
+
+# ============================================================
+# Parameters
+# ============================================================
+
+POS_STEP_FINE = 0.01      # Ctrl+1: 1 cm
+POS_STEP_FAST = 0.05      # Ctrl+2: 5 cm
+
+JOINT_STEP_DEG = 0.2      # Ctrl+0: each key press ±0.2 deg
+JOINT_STEP_RAD = math.radians(JOINT_STEP_DEG)
+
+ROT_STEP_DEG = 5.0
+
+GRIPPER_STEP = 0.05
+GRIPPER_MIN = -0.70
+GRIPPER_MAX = 0.30
+
+
+# ============================================================
+# Dora data types
+# ============================================================
+
+POSE_TYPE = pa.struct([
+    ("pose", pa.list_(pa.float32()))
+])
+
+QPOS_TYPE = pa.struct([
+    ("qpos", pa.list_(pa.float32()))
+])
+
+
+# ============================================================
+# Cartesian keyboard mapping
+# ============================================================
+
+CARTESIAN_KEY_MAP = {
+    "w": "前移 +X",
+    "s": "后移 -X",
+    "a": "左移 +Y",
+    "d": "右移 -Y",
+    "r": "上移 +Z",
+    "f": "下移 -Z",
+    "j": "末端左旋",
+    "l": "末端右旋",
+    "g": "夹爪闭合",
+    "h": "夹爪张开",
+}
+
+
+# ============================================================
+# Joint keyboard mapping
+#
+# Q W E R T Y U I  -> J1~J8 positive
+# A S D F G H J K  -> J1~J8 negative
+# ============================================================
+
+JOINT_KEY_MAP = {
+    "q": (0, +1),
+    "a": (0, -1),
+
+    "w": (1, +1),
+    "s": (1, -1),
+
+    "e": (2, +1),
+    "d": (2, -1),
+
+    "r": (3, +1),
+    "f": (3, -1),
+
+    "t": (4, +1),
+    "g": (4, -1),
+
+    "y": (5, +1),
+    "h": (5, -1),
+
+    "u": (6, +1),
+    "j": (6, -1),
+
+    "i": (7, +1),
+    "k": (7, -1),
+}
+
+
+# ============================================================
+# Dora helpers
+# ============================================================
+
+def build_pose_output(pose):
+    return pa.array(
+        [{"pose": [float(v) for v in pose]}],
+        type=POSE_TYPE,
+    )
+
+
+def build_qpos_output(qpos):
+    return pa.array(
+        [{"qpos": [float(v) for v in qpos]}],
+        type=QPOS_TYPE,
+    )
+
+
+def extract_pose(value):
+    data = value.to_pylist()
+
+    if not data:
+        return None
+
+    row = data[0]
+
+    if isinstance(row, dict):
+        pose = row.get("pose")
+    else:
+        pose = row
+
+    if pose is None or len(pose) != 8:
+        return None
+
+    return [float(v) for v in pose]
+
+
+def extract_qpos(value):
+    data = value.to_pylist()
+
+    if not data:
+        return None
+
+    row = data[0]
+
+    if isinstance(row, dict):
+        qpos = row.get("qpos")
+
+        if qpos is None:
+            qpos = row.get("new_position")
+
+    elif len(data) == 8:
+        qpos = data
+
+    else:
+        qpos = row
+
+    if qpos is None or len(qpos) != 8:
+        return None
+
+    return [float(v) for v in qpos]
+
+
+# ============================================================
+# Quaternion helpers
+# ============================================================
+
+def quat_multiply(q1, q2):
+    w1, x1, y1, z1 = q1
+    w2, x2, y2, z2 = q2
+
+    return [
+        w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2,
+        w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2,
+        w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2,
+        w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2,
+    ]
+
+
+def normalize_quaternion(q):
+    norm = math.sqrt(sum(v * v for v in q))
+
+    if norm < 1e-12:
+        return [1.0, 0.0, 0.0, 0.0]
+
+    return [v / norm for v in q]
+
+
+def rotate_about_z(pose, degrees):
+    angle = math.radians(degrees)
+    half = angle / 2.0
+
+    dq = [
+        math.cos(half),
+        0.0,
+        0.0,
+        math.sin(half),
+    ]
+
+    q = pose[3:7]
+
+    q_new = normalize_quaternion(
+        quat_multiply(dq, q)
+    )
+
+    pose[3:7] = q_new
+
+
+# ============================================================
+# Main
+# ============================================================
+
+def main():
+    node = dora.Node()
+
+    # Default mode: Cartesian 1 cm
+    control_mode = "cartesian"
+    pos_step = POS_STEP_FINE
+
+    latest_pose = None
+    target_pose = None
+    
+    last_cartesian_command = {
+    "axis": None,
+    "direction": None,
+}
+
+    latest_qpos = None
+    joint_target = None
+
+    # 记录上一次 Joint 按键，用于检测换轴 / 反向
+    last_joint_command = {
+        "index": None,
+        "direction": None,
+    }
+
+    running = True
+
+    # --------------------------------------------------------
+    # GUI
+    # --------------------------------------------------------
+
+    root = tk.Tk()
+    root.title("OpenArm Dora Keyboard")
+    root.geometry("650x650")
+
+    title = tk.Label(
+        root,
+        text="OpenArm Dora 键盘控制",
+        font=("Arial", 18, "bold"),
+    )
+    title.pack(pady=15)
+
+    mode_label = tk.Label(
+        root,
+        text="当前模式：Cartesian 1 cm 精细模式",
+        font=("Arial", 14, "bold"),
+    )
+    mode_label.pack(pady=5)
+
+    help_label = tk.Label(
+        root,
+        text=(
+            "【Cartesian 模式】\n"
+            "W/S：X 前后\n"
+            "A/D：Y 左右\n"
+            "R/F：Z 上下\n"
+            "J/L：末端旋转 ±5°\n"
+            "G/H：夹爪闭合 / 张开\n\n"
+            "Ctrl+0：关节调试模式\n"
+            "Ctrl+1：Cartesian 1 cm\n"
+            "Ctrl+2：Cartesian 5 cm\n\n"
+            "ESC：退出"
+        ),
+        font=("Arial", 12),
+    )
+    help_label.pack(pady=8)
+
+    status = tk.Label(
+        root,
+        text="等待 MuJoCo / FK 初始状态...",
+        font=("Arial", 13, "bold"),
+    )
+    status.pack(pady=10)
+
+    pose_label = tk.Label(
+        root,
+        text="Pose: --",
+        font=("Courier", 11),
+    )
+    pose_label.pack(pady=8)
+
+    joint_label = tk.Label(
+        root,
+        text="Joint: --",
+        font=("Courier", 10),
+    )
+    joint_label.pack(pady=8)
+
+    # --------------------------------------------------------
+    # GUI update
+    # --------------------------------------------------------
+
+    def update_pose_label():
+        if target_pose is None:
+            return
+
+        pose_label.config(
+            text=(
+                f"XYZ = "
+                f"{target_pose[0]:+.3f}, "
+                f"{target_pose[1]:+.3f}, "
+                f"{target_pose[2]:+.3f}\n"
+                f"Gripper = {target_pose[7]:+.3f}"
+            )
+        )
+
+    def update_joint_label():
+        if joint_target is None:
+            return
+
+        joint_label.config(
+            text=(
+                " ".join(
+                    f"J{i + 1}={math.degrees(v):+.1f}°"
+                    for i, v in enumerate(joint_target)
+                )
+            )
+        )
+
+    # --------------------------------------------------------
+    # Mode switching
+    # --------------------------------------------------------
+
+    def set_joint_mode():
+        nonlocal control_mode, joint_target
+
+        control_mode = "joint"
+
+        last_joint_command["index"] = None
+        last_joint_command["direction"] = None
+
+        if latest_qpos is not None:
+            joint_target = latest_qpos.copy()
+
+        mode_label.config(
+            text=f"当前模式：Joint ±{JOINT_STEP_DEG:.1f}°"
+        )
+
+        help_label.config(
+            text=(
+                "【关节调试模式】\n\n"
+                "Q / A：J1  + / -\n"
+                "W / S：J2  + / -\n"
+                "E / D：J3  + / -\n"
+                "R / F：J4  + / -\n"
+                "T / G：J5  + / -\n"
+                "Y / H：J6  + / -\n"
+                "U / J：J7  + / -\n"
+                "I / K：J8(夹爪) + / -\n\n"
+                f"每次：±{JOINT_STEP_DEG:.1f}°\n\n"
+                "Ctrl+0：Joint\n"
+                "Ctrl+1：Cartesian 1 cm\n"
+                "Ctrl+2：Cartesian 5 cm\n\n"
+                "ESC：退出"
+            )
+        )
+
+        status.config(
+            text="已切换到关节调试模式"
+        )
+
+        print(
+            f"CONTROL MODE -> JOINT ±{JOINT_STEP_DEG:.1f} deg",
+            flush=True,
+        )
+
+    def set_cartesian_mode(step):
+        nonlocal control_mode
+        nonlocal pos_step
+        nonlocal target_pose
+
+        control_mode = "cartesian"
+        pos_step = step
+
+        # 每次切回笛卡尔模式，都以机械臂当前实际姿态为新起点
+        if latest_pose is not None:
+            target_pose = latest_pose.copy()
+
+            node.send_output(
+                "target_right",
+                build_pose_output(target_pose),
+            )
+
+        if abs(step - POS_STEP_FINE) < 1e-9:
+            name = "1 cm 精细模式"
+        else:
+            name = "5 cm 快速模式"
+
+        mode_label.config(
+            text=f"当前模式：Cartesian {name}"
+        )
+
+        help_label.config(
+            text=(
+                "【Cartesian 模式】\n"
+                "W/S：X 前后\n"
+                "A/D：Y 左右\n"
+                "R/F：Z 上下\n"
+                "J/L：末端旋转 ±5°\n"
+                "G/H：夹爪闭合 / 张开\n\n"
+                "Ctrl+0：关节调试模式\n"
+                "Ctrl+1：Cartesian 1 cm\n"
+                "Ctrl+2：Cartesian 5 cm\n\n"
+                "ESC：退出"
+            )
+        )
+
+        status.config(
+            text=f"已切换到 Cartesian {name}"
+        )
+
+        update_pose_label()
+
+        print(
+            f"CONTROL MODE -> CARTESIAN {name}",
+            flush=True,
+        )
+
+    # --------------------------------------------------------
+    # Keyboard handler
+    # --------------------------------------------------------
+
+    # --------------------------------------------------------
+    # Prevent Linux/Tk keyboard auto-repeat
+    # --------------------------------------------------------
+
+    KEY_RELEASE_DELAY_MS = 80
+
+    pressed_keys = set()
+    release_jobs = {}
+
+    def finalize_key_release(key):
+        pressed_keys.discard(key)
+        release_jobs.pop(key, None)
+
+    def on_key_release(event):
+        key = event.keysym.lower()
+
+        old_job = release_jobs.pop(
+            key,
+            None,
+        )
+
+        if old_job is not None:
+            try:
+                root.after_cancel(
+                    old_job
+                )
+            except tk.TclError:
+                pass
+
+        release_jobs[key] = root.after(
+            KEY_RELEASE_DELAY_MS,
+            lambda k=key: finalize_key_release(k),
+        )
+
+    def on_key_press(event):
+    nonlocal running
+    nonlocal target_pose
+    nonlocal joint_target
+    nonlocal last_cartesian_command
+
+        key = event.keysym.lower()
+
+        # Linux / X11 自动重复时，通常会出现：
+        # KeyRelease -> KeyPress
+        # 如果这里紧跟着又来了 KeyPress，
+        # 就取消刚才的延迟释放。
+        release_job = release_jobs.pop(
+            key,
+            None,
+        )
+
+        if release_job is not None:
+            try:
+                root.after_cancel(
+                    release_job
+                )
+            except tk.TclError:
+                pass
+
+        # 同一个物理按键还没真正松开：
+        # 后续 KeyPress 全部忽略
+        if key in pressed_keys:
+            return
+
+        # 第一次真正按下
+        pressed_keys.add(key)
+
+        if key == "escape":
+            running = False
+            root.destroy()
+            return
+
+        # ====================================================
+        # JOINT MODE
+        # ====================================================
+
+        if control_mode == "joint":
+            if key not in JOINT_KEY_MAP:
+                return
+
+            if joint_target is None:
+                if latest_qpos is None:
+                    status.config(
+                        text="尚未收到 MuJoCo 当前关节角"
+                    )
+                    return
+
+                joint_target = latest_qpos.copy()
+
+            joint_index, direction = JOINT_KEY_MAP[key]
+
+            # 换关节或改变方向时：
+            # 只把“当前这个关节”的目标重新对齐到实际位置。
+            # 其他关节目标保持不变。
+            if (
+                last_joint_command["index"] != joint_index
+                or last_joint_command["direction"] != direction
+            ):
+                joint_target[joint_index] = latest_qpos[joint_index]
+
+            joint_target[joint_index] += (
+                direction * JOINT_STEP_RAD
+            )
+
+            last_joint_command["index"] = joint_index
+            last_joint_command["direction"] = direction
+
+            node.send_output(
+                "move_position_right",
+                build_qpos_output(joint_target),
+            )
+
+            sign = "+" if direction > 0 else "-"
+
+            status.config(
+                text=(
+                    f"{key.upper()} → "
+                    f"J{joint_index + 1} "
+                    f"{sign}{JOINT_STEP_DEG:.1f}°"
+                )
+            )
+
+            update_joint_label()
+
+            errors_deg = [
+                math.degrees(t - a)
+                for t, a in zip(joint_target, latest_qpos)
+            ]
+
+            print(
+                f"{key.upper()} -> "
+                f"J{joint_index + 1} "
+                f"{sign}{JOINT_STEP_DEG:.1f} deg",
+                flush=True,
+            )
+
+            print(
+                "  actual_deg = ["
+                + ", ".join(
+                    f"{math.degrees(v):+.2f}"
+                    for v in latest_qpos
+                )
+                + "]",
+                flush=True,
+            )
+
+            print(
+                "  target_deg = ["
+                + ", ".join(
+                    f"{math.degrees(v):+.2f}"
+                    for v in joint_target
+                )
+                + "]",
+                flush=True,
+            )
+
+            print(
+                "  error_deg  = ["
+                + ", ".join(
+                    f"{v:+.2f}"
+                    for v in errors_deg
+                )
+                + "]",
+                flush=True,
+            )
+
+            return
+
+        # ====================================================
+        # CARTESIAN MODE
+        # ====================================================
+
+        if key not in CARTESIAN_KEY_MAP:
+            return
+
+        if latest_pose is None:
+            status.config(
+                text="尚未收到 FK 当前姿态"
+            )
+            return
+
+        target_pose = latest_pose.copy()
+
+                if latest_pose is None:
+            status.config(
+                text="尚未收到 FK 当前姿态"
+            )
+            return
+
+        # 第一次控制时，以实际 FK 位姿作为目标初值
+        if target_pose is None:
+            target_pose = latest_pose.copy()
+
+        # ----------------------------------------------------
+        # Cartesian translation
+        #
+        # 同方向连续按：
+        #     在上一个 target 上继续累加
+        #
+        # 换方向/换轴：
+        #     先重新对齐当前实际位姿，
+        #     再执行新的 1 cm / 5 cm 命令
+        # ----------------------------------------------------
+
+        translation_map = {
+            "w": (0, +1),
+            "s": (0, -1),
+            "a": (1, +1),
+            "d": (1, -1),
+            "r": (2, +1),
+            "f": (2, -1),
+        }
+
+        if key in translation_map:
+            axis, direction = translation_map[key]
+
+            # 如果换轴或者反向：
+            # 以机械臂当前实际位置重新建立目标
+            if (
+                last_cartesian_command["axis"] != axis
+                or last_cartesian_command["direction"] != direction
+            ):
+                target_pose = latest_pose.copy()
+
+            target_pose[axis] += (
+                direction * pos_step
+            )
+
+            last_cartesian_command["axis"] = axis
+            last_cartesian_command["direction"] = direction
+
+        elif key == "j":
+            rotate_about_z(
+                target_pose,
+                ROT_STEP_DEG,
+            )
+
+            last_cartesian_command["axis"] = None
+            last_cartesian_command["direction"] = None
+
+        elif key == "l":
+            rotate_about_z(
+                target_pose,
+                -ROT_STEP_DEG,
+            )
+
+            last_cartesian_command["axis"] = None
+            last_cartesian_command["direction"] = None
+
+        elif key == "g":
+            target_pose[7] = max(
+                GRIPPER_MIN,
+                target_pose[7] - GRIPPER_STEP,
+            )
+
+            last_cartesian_command["axis"] = None
+            last_cartesian_command["direction"] = None
+
+        elif key == "h":
+            target_pose[7] = min(
+                GRIPPER_MAX,
+                target_pose[7] + GRIPPER_STEP,
+            )
+
+            last_cartesian_command["axis"] = None
+            last_cartesian_command["direction"] = None
+
+        elif key == "j":
+            rotate_about_z(
+                target_pose,
+                ROT_STEP_DEG,
+            )
+
+        elif key == "l":
+            rotate_about_z(
+                target_pose,
+                -ROT_STEP_DEG,
+            )
+
+        elif key == "g":
+            target_pose[7] = max(
+                GRIPPER_MIN,
+                target_pose[7] - GRIPPER_STEP,
+            )
+
+        elif key == "h":
+            target_pose[7] = min(
+                GRIPPER_MAX,
+                target_pose[7] + GRIPPER_STEP,
+            )
+
+        node.send_output(
+            "target_right",
+            build_pose_output(target_pose),
+        )
+
+        status.config(
+            text=(
+                f"{key.upper()} → "
+                f"{CARTESIAN_KEY_MAP[key]} "
+                f"| {pos_step * 100:.0f} cm"
+            )
+        )
+
+        update_pose_label()
+
+        print(
+            f"{key.upper()} -> "
+            f"{CARTESIAN_KEY_MAP[key]} | "
+            f"step={pos_step:.3f} m | "
+            f"target={target_pose}",
+            flush=True,
+        )
+
+    # --------------------------------------------------------
+    # Key bindings
+    # --------------------------------------------------------
+
+    root.bind(
+        "<KeyPress>",
+        on_key_press,
+    )
+
+    root.bind(
+        "<KeyRelease>",
+        on_key_release,
+    )
+
+    root.bind(
+        "<Control-Key-0>",
+        lambda event: set_joint_mode(),
+    )
+
+    root.bind(
+        "<Control-Key-1>",
+        lambda event: set_cartesian_mode(POS_STEP_FINE),
+    )
+
+    root.bind(
+        "<Control-Key-2>",
+        lambda event: set_cartesian_mode(POS_STEP_FAST),
+    )
+
+    root.focus_force()
+
+    print("Keyboard node started.", flush=True)
+    print("Ctrl+0 -> Joint mode", flush=True)
+    print("Ctrl+1 -> Cartesian 1 cm", flush=True)
+    print("Ctrl+2 -> Cartesian 5 cm", flush=True)
+
+    # --------------------------------------------------------
+    # Dora event loop
+    # --------------------------------------------------------
+
+    try:
+        for event in node:
+            if not running:
+                break
+
+            if event["type"] != "INPUT":
+                continue
+
+            event_id = event["id"]
+
+            # FK 当前末端位姿
+            if event_id == "initial_pose":
+                pose = extract_pose(
+                    event["value"]
+                )
+
+                if pose is not None:
+                    latest_pose = pose
+
+                    if (
+                        control_mode == "cartesian"
+                        and target_pose is None
+                    ):
+                        target_pose = pose.copy()
+
+                        status.config(
+                            text="已收到初始姿态，可以控制"
+                        )
+
+                        update_pose_label()
+
+            # MuJoCo 当前真实关节位置
+            elif event_id == "current_position":
+                qpos = extract_qpos(
+                    event["value"]
+                )
+
+                if qpos is not None:
+                    latest_qpos = qpos
+
+                    # Joint 模式：
+                    # latest_qpos 持续记录真实反馈；
+                    # joint_target 只在首次进入 Joint 模式时建立，
+                    # 后续不再被真实位置覆盖。
+                    if (
+                        control_mode == "joint"
+                        and joint_target is None
+                    ):
+                        joint_target = qpos.copy()
+                        update_joint_label()
+
+            # IK 算出的关节目标
+            elif event_id == "ik_position_right":
+                qpos = extract_qpos(
+                    event["value"]
+                )
+
+                # 只有 Cartesian 模式才转发 IK 输出
+                if (
+                    qpos is not None
+                    and control_mode == "cartesian"
+                ):
+                    if latest_qpos is not None:
+                        delta_deg = [
+                            math.degrees(t - a)
+                            for t, a in zip(qpos, latest_qpos)
+                        ]
+
+                        print(
+                            "IK actual_deg = ["
+                            + ", ".join(
+                                f"{math.degrees(v):+.2f}"
+                                for v in latest_qpos
+                            )
+                            + "]",
+                            flush=True,
+                        )
+
+                        print(
+                            "IK target_deg = ["
+                            + ", ".join(
+                                f"{math.degrees(v):+.2f}"
+                                for v in qpos
+                            )
+                            + "]",
+                            flush=True,
+                        )
+
+                        print(
+                            "IK delta_deg  = ["
+                            + ", ".join(
+                                f"{v:+.2f}"
+                                for v in delta_deg
+                            )
+                            + "]  max="
+                            + f"{max(abs(v) for v in delta_deg):.2f} deg",
+                            flush=True,
+                        )
+
+                    node.send_output(
+                        "move_position_right",
+                        build_qpos_output(qpos),
+                    )
+
+            try:
+                root.update_idletasks()
+                root.update()
+
+            except tk.TclError:
+                break
+
+    finally:
+        try:
+            root.destroy()
+
+        except tk.TclError:
+            pass
+
+
+if __name__ == "__main__":
+    main()

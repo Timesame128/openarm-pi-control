@@ -1,0 +1,100 @@
+nodes:
+
+# ==========================================================
+# Real right arm - feedback only
+# ==========================================================
+
+- id: follower-right
+  build: pip install -e nodes/dora-openarm
+  path: dora-openarm
+
+  args: >-
+    --side right
+    --can-interface can0
+    --config openarm_cell_higher_pd_zero_offset
+    --start-on-startup
+
+  inputs:
+    request_position: dora/timer/millis/100
+
+  outputs:
+    - position
+    - status
+
+
+# ==========================================================
+# FK
+# ==========================================================
+
+- id: fk
+  build: pip install -e nodes/dora-openarm-kinematics
+  path: dora-openarm-fk
+
+  args: "--mode right"
+
+  inputs:
+    position_right: follower-right/position
+
+  outputs:
+    - pose_right
+    - status
+
+
+# ==========================================================
+# IK
+# ==========================================================
+
+- id: ik
+  build: pip install -e nodes/dora-openarm-kinematics
+  path: dora-openarm-ik
+
+  args: "--mode right --tick-hz 250 --limit-velocity"
+
+  inputs:
+    target_right: keyboard/target_right
+    position_right: follower-right/position
+
+  outputs:
+    - position_right
+    - position_left
+    - status
+
+
+# ==========================================================
+# Keyboard - dry run
+# ==========================================================
+
+- id: keyboard
+  build: pip install -e nodes/dora-openarm-keyboard
+  path: dora-openarm-keyboard
+
+  inputs:
+    initial_pose: fk/pose_right
+    current_position: follower-right/position
+    ik_position_right: ik/position_right
+
+  outputs:
+    - target_right
+    - move_position_right
+
+
+# ==========================================================
+# Smoother - IDLE TEST
+#
+# IMPORTANT:
+# No target_position input.
+# It only receives real qpos and 50 Hz tick.
+# ==========================================================
+
+- id: smoother
+  build: pip install -e nodes/dora-openarm-smoother
+  path: dora-openarm-smoother
+
+  inputs:
+    current_position: follower-right/position
+    target_position: keyboard/move_position_right
+    tick: dora/timer/millis/20
+
+  outputs:
+    - move_position_right
+    - status

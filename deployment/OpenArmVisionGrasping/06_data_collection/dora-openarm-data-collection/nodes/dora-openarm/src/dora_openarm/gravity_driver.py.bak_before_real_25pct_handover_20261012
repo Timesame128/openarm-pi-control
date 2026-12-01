@@ -1,0 +1,1331 @@
+import logging
+import pathlib
+import time
+
+import mujoco
+import numpy as np
+import openarm_can as oa
+import openarm_driver
+from openarm_driver import driver as base_driver
+
+
+logger = logging.getLogger(__name__)
+
+
+class GravityCompensatedDriver(
+    openarm_driver.SingleArmDriver
+):
+    """
+    OpenArm driver with optional MuJoCo gravity feedforward.
+
+    Current validation stage:
+
+    1. Original startup runs with zero gravity FF.
+    2. start() returns immediately after normal startup.
+    3. Fresh qpos from normal request_position events is used
+       to estimate joint velocity non-blockingly.
+    4. After J1-J7 stay sufficiently still for a continuous
+       period, print a bumpless-handover PREVIEW.
+    5. Preview sends NO new motor command.
+    6. Existing gravity FF behaviour for later
+       send_position() calls is preserved.
+    """
+
+    GRAVITY_TORQUE_LIMIT_NM = 3.0
+
+    # ========================================================
+    # Non-blocking startup settle detector
+    # ========================================================
+
+    STARTUP_SETTLE_VEL_DEG_S = 0.5
+    STARTUP_SETTLE_HOLD_S = 0.75
+    STARTUP_SETTLE_TIMEOUT_S = 8.0
+
+    def __init__(
+        self,
+        arm_side,
+        config=None,
+        kps=None,
+        kds=None,
+        safety_checker=None,
+        can_interface=None,
+        gravity_model=None,
+        gravity_scale=0.0,
+        gravity_dry_run=False,
+    ):
+        if gravity_model is None:
+            raise ValueError(
+                "gravity_model must be provided"
+            )
+
+        self.gravity_model_path = (
+            pathlib.Path(
+                gravity_model
+            ).resolve()
+        )
+
+        if not self.gravity_model_path.exists():
+            raise FileNotFoundError(
+                "Gravity model not found: "
+                f"{self.gravity_model_path}"
+            )
+
+        self.gravity_scale = float(
+            gravity_scale
+        )
+
+        if not (
+            0.0
+            <= self.gravity_scale
+            <= 1.0
+        ):
+            raise ValueError(
+                "gravity_scale must be "
+                "between 0.0 and 1.0"
+            )
+
+        self.gravity_dry_run = bool(
+            gravity_dry_run
+        )
+
+        # ====================================================
+        # MuJoCo model
+        # ====================================================
+
+        self._gravity_model = (
+            mujoco.MjModel.from_xml_path(
+                str(
+                    self.gravity_model_path
+                )
+            )
+        )
+
+        self._gravity_data = (
+            mujoco.MjData(
+                self._gravity_model
+            )
+        )
+
+        if arm_side == "right_arm":
+            prefix = "openarm_right"
+
+        elif arm_side == "left_arm":
+            prefix = "openarm_left"
+
+        else:
+            raise ValueError(
+                f"Unsupported arm_side: "
+                f"{arm_side}"
+            )
+
+        # ====================================================
+        # Arm joints
+        # ====================================================
+
+        self._gravity_qpos_adrs = []
+        self._gravity_dof_adrs = []
+
+        for joint_index in range(
+            1,
+            8,
+        ):
+            joint_name = (
+                f"{prefix}_joint"
+                f"{joint_index}"
+            )
+
+            joint_id = (
+                mujoco.mj_name2id(
+                    self._gravity_model,
+                    mujoco.mjtObj.mjOBJ_JOINT,
+                    joint_name,
+                )
+            )
+
+            if joint_id < 0:
+                raise RuntimeError(
+                    "Joint not found in "
+                    "MuJoCo model: "
+                    f"{joint_name}"
+                )
+
+            self._gravity_qpos_adrs.append(
+                int(
+                    self._gravity_model
+                    .jnt_qposadr[
+                        joint_id
+                    ]
+                )
+            )
+
+            self._gravity_dof_adrs.append(
+                int(
+                    self._gravity_model
+                    .jnt_dofadr[
+                        joint_id
+                    ]
+                )
+            )
+
+        # ====================================================
+        # Finger joints
+        # ====================================================
+
+        self._finger_qpos_adrs = []
+
+        for finger_index in (
+            1,
+            2,
+        ):
+            finger_name = (
+                f"{prefix}"
+                f"_finger_joint"
+                f"{finger_index}"
+            )
+
+            finger_id = (
+                mujoco.mj_name2id(
+                    self._gravity_model,
+                    mujoco.mjtObj.mjOBJ_JOINT,
+                    finger_name,
+                )
+            )
+
+            if finger_id >= 0:
+                self._finger_qpos_adrs.append(
+                    int(
+                        self._gravity_model
+                        .jnt_qposadr[
+                            finger_id
+                        ]
+                    )
+                )
+
+        self._gravity_active = False
+        self._last_gravity_log_s = 0.0
+
+        # ====================================================
+        # Non-blocking settle state
+        # ====================================================
+
+        self._startup_settle_active = False
+
+        self._startup_settle_started_s = None
+
+        self._startup_settle_prev_qpos = None
+
+        self._startup_settle_prev_time_s = None
+
+        self._startup_settle_stable_since_s = None
+
+        self._startup_settle_last_log_s = 0.0
+
+        self._handover_preview_done = False
+
+        # ====================================================
+        # Original OpenArm driver
+        # ====================================================
+
+        super().__init__(
+            arm_side=arm_side,
+            config=config,
+            kps=kps,
+            kds=kds,
+            safety_checker=safety_checker,
+            can_interface=can_interface,
+        )
+
+        print(
+            "[GRAVITY] model loaded: "
+            + str(
+                self.gravity_model_path
+            ),
+            flush=True,
+        )
+
+        print(
+            "[GRAVITY] mode="
+            + (
+                "DRY-RUN"
+                if self.gravity_dry_run
+                else "ACTIVE"
+            )
+            + " | scale="
+            + f"{self.gravity_scale:.3f}"
+            + " | torque_limit="
+            + (
+                f"{self.GRAVITY_TORQUE_LIMIT_NM:.2f}"
+                " Nm"
+            ),
+            flush=True,
+        )
+
+        print(
+            "[STARTUP SETTLE] "
+            "source=qpos-delta"
+            " | threshold="
+            f"{self.STARTUP_SETTLE_VEL_DEG_S:.2f}"
+            " deg/s"
+            " | hold="
+            f"{self.STARTUP_SETTLE_HOLD_S:.2f}"
+            " s"
+            " | timeout="
+            f"{self.STARTUP_SETTLE_TIMEOUT_S:.1f}"
+            " s",
+            flush=True,
+        )
+
+    # ========================================================
+    # Startup
+    # ========================================================
+
+    def start(self):
+        """
+        Run the original startup trajectory.
+
+        Do NOT block waiting for settling.
+
+        Settling will be evaluated later from normal,
+        refreshed fetch_position() samples.
+        """
+
+        self._gravity_active = False
+
+        self._startup_settle_active = False
+
+        self._startup_settle_started_s = None
+
+        self._startup_settle_prev_qpos = None
+
+        self._startup_settle_prev_time_s = None
+
+        self._startup_settle_stable_since_s = None
+
+        self._startup_settle_last_log_s = 0.0
+
+        self._handover_preview_done = False
+
+        result = super().start()
+
+        if result:
+
+            now = time.monotonic()
+
+            self._startup_settle_active = True
+
+            self._startup_settle_started_s = now
+
+            self._startup_settle_prev_time_s = None
+
+            self._startup_settle_prev_qpos = None
+
+            self._startup_settle_stable_since_s = None
+
+            self._startup_settle_last_log_s = now
+
+            # Preserve current validated behaviour:
+            # gravity FF is available for later
+            # send_position() calls.
+            #
+            # Merely setting this flag does NOT send
+            # a new command by itself.
+
+            self._gravity_active = True
+
+            print(
+                "[GRAVITY] enabled after "
+                "normal arm startup",
+                flush=True,
+            )
+
+            print(
+                "[STARTUP SETTLE] ARMED | "
+                "waiting for fresh qpos samples",
+                flush=True,
+            )
+
+        return result
+
+    # ========================================================
+    # Stop
+    # ========================================================
+
+    def stop(self):
+        """
+        Disable gravity FF and settle tracker
+        before original stop.
+        """
+
+        self._gravity_active = False
+
+        self._startup_settle_active = False
+
+        return super().stop()
+
+    # ========================================================
+    # Normal fresh position read
+    # ========================================================
+
+    def fetch_position(
+        self,
+        refresh=True,
+    ):
+        """
+        Fetch actual position using the original driver.
+
+        main.py currently calls this from request_position.
+        With refresh=True, the original driver performs:
+
+            refresh_all()
+            -> set_latest_state()
+            -> fresh qpos
+
+        After obtaining qpos, update the non-blocking
+        startup settle detector.
+
+        No motor command is sent here.
+        """
+
+        qpos = super().fetch_position(
+            refresh=refresh
+        )
+
+        qpos = np.asarray(
+            qpos,
+            dtype=np.float64,
+        ).reshape(-1)
+
+        self._update_startup_settle(
+            qpos
+        )
+
+        return qpos
+
+    # ========================================================
+    # Non-blocking settle tracker
+    # ========================================================
+
+    def _update_startup_settle(
+        self,
+        qpos,
+    ):
+        """
+        Estimate J1-J7 speed from consecutive fresh qpos
+        samples.
+
+        velocity ~= (q_now - q_previous) / dt
+
+        This avoids depending on the motor qvel field.
+
+        No motor command is sent.
+        """
+
+        if not self._startup_settle_active:
+            return
+
+        if self._handover_preview_done:
+            self._startup_settle_active = False
+            return
+
+        if (
+            qpos.shape[0] < 7
+            or not np.all(
+                np.isfinite(
+                    qpos[:7]
+                )
+            )
+        ):
+            return
+
+        now = time.monotonic()
+
+        # ----------------------------------------------------
+        # Timeout
+        # ----------------------------------------------------
+
+        if (
+            self._startup_settle_started_s
+            is not None
+        ):
+            elapsed_total = (
+                now
+                - self._startup_settle_started_s
+            )
+
+            if (
+                elapsed_total
+                >= self.STARTUP_SETTLE_TIMEOUT_S
+            ):
+                self._startup_settle_active = False
+
+                print(
+                    "[STARTUP SETTLE] TIMEOUT | "
+                    "handover preview skipped",
+                    flush=True,
+                )
+
+                return
+
+        # ----------------------------------------------------
+        # First fresh sample
+        # ----------------------------------------------------
+
+        if (
+            self._startup_settle_prev_qpos
+            is None
+            or self._startup_settle_prev_time_s
+            is None
+        ):
+            self._startup_settle_prev_qpos = (
+                qpos.copy()
+            )
+
+            self._startup_settle_prev_time_s = (
+                now
+            )
+
+            print(
+                "[STARTUP SETTLE] "
+                "first fresh qpos sample",
+                flush=True,
+            )
+
+            return
+
+        # ----------------------------------------------------
+        # Difference between fresh samples
+        # ----------------------------------------------------
+
+        dt_s = (
+            now
+            - self._startup_settle_prev_time_s
+        )
+
+        if dt_s <= 1e-6:
+            return
+
+        delta_q = (
+            qpos[:7]
+            - self._startup_settle_prev_qpos[
+                :7
+            ]
+        )
+
+        velocity_est_rad_s = (
+            delta_q
+            / dt_s
+        )
+
+        velocity_est_deg_s = (
+            np.rad2deg(
+                velocity_est_rad_s
+            )
+        )
+
+        max_vel_deg_s = float(
+            np.max(
+                np.abs(
+                    velocity_est_deg_s
+                )
+            )
+        )
+
+        # Save this sample for the next difference.
+
+        self._startup_settle_prev_qpos = (
+            qpos.copy()
+        )
+
+        self._startup_settle_prev_time_s = (
+            now
+        )
+
+        # ----------------------------------------------------
+        # Stable / unstable decision
+        # ----------------------------------------------------
+
+        if (
+            max_vel_deg_s
+            <= self.STARTUP_SETTLE_VEL_DEG_S
+        ):
+            if (
+                self._startup_settle_stable_since_s
+                is None
+            ):
+                self._startup_settle_stable_since_s = (
+                    now
+                )
+
+            stable_for_s = (
+                now
+                - self._startup_settle_stable_since_s
+            )
+
+        else:
+            self._startup_settle_stable_since_s = (
+                None
+            )
+
+            stable_for_s = 0.0
+
+        # ----------------------------------------------------
+        # Diagnostic log every ~0.5 s
+        # ----------------------------------------------------
+
+        if (
+            now
+            - self._startup_settle_last_log_s
+            >= 0.5
+        ):
+            print(
+                "[STARTUP SETTLE] "
+                f"dt={dt_s:.3f} s"
+                " | max_est_vel="
+                f"{max_vel_deg_s:.3f}"
+                " deg/s"
+                " | stable_for="
+                f"{stable_for_s:.2f} s",
+                flush=True,
+            )
+
+            self._startup_settle_last_log_s = (
+                now
+            )
+
+        # ----------------------------------------------------
+        # Settled
+        # ----------------------------------------------------
+
+        if (
+            stable_for_s
+            >= self.STARTUP_SETTLE_HOLD_S
+        ):
+            self._startup_settle_active = False
+
+            print(
+                "[STARTUP SETTLE] SETTLED | "
+                f"max_est_vel={max_vel_deg_s:.3f}"
+                " deg/s"
+                " | stable_for="
+                f"{stable_for_s:.2f} s",
+                flush=True,
+            )
+
+            try:
+                self._print_handover_preview(
+                    actual_qpos=qpos,
+                    velocity_est_deg_s=(
+                        velocity_est_deg_s
+                    ),
+                )
+
+                self._handover_preview_done = True
+
+            except Exception as e:
+                print(
+                    "[HANDOVER PREVIEW] failed: "
+                    + repr(
+                        e
+                    ),
+                    flush=True,
+                )
+
+    # ========================================================
+    # Handover preview
+    # ========================================================
+
+    def _print_handover_preview(
+        self,
+        actual_qpos,
+        velocity_est_deg_s,
+    ):
+        """
+        PREVIEW ONLY.
+
+        No call to:
+            send_position()
+            mit_control_all()
+
+        Static bumpless-transfer approximation:
+
+            Kp * (q_old - q_actual)
+
+        approximately equals:
+
+            Kp * (q_new - q_actual)
+            + tau_ff
+
+        therefore:
+
+            q_new = q_old - tau_ff / Kp
+        """
+
+        gravity, torque_ff = (
+            self._build_feedforward()
+        )
+
+        old_command = np.asarray(
+            self.last_command,
+            dtype=np.float64,
+        ).reshape(-1)
+
+        actual_qpos = np.asarray(
+            actual_qpos,
+            dtype=np.float64,
+        ).reshape(-1)
+
+        velocity_est_deg_s = np.asarray(
+            velocity_est_deg_s,
+            dtype=np.float64,
+        ).reshape(-1)
+
+        kps = np.asarray(
+            self.kps,
+            dtype=np.float64,
+        ).reshape(-1)
+
+        proposed_command = (
+            old_command.copy()
+        )
+
+        n_arm = min(
+            7,
+            old_command.shape[0],
+            actual_qpos.shape[0],
+            kps.shape[0],
+            torque_ff.shape[0],
+        )
+
+        for i in range(
+            n_arm
+        ):
+            if (
+                abs(
+                    kps[i]
+                )
+                > 1e-9
+            ):
+                proposed_command[i] = (
+                    old_command[i]
+                    - torque_ff[i]
+                    / kps[i]
+                )
+
+        old_deg = np.rad2deg(
+            old_command
+        )
+
+        actual_deg = np.rad2deg(
+            actual_qpos
+        )
+
+        proposed_deg = np.rad2deg(
+            proposed_command
+        )
+
+        print(
+            "[HANDOVER PREVIEW] "
+            "old_command_deg = ["
+            + ", ".join(
+                f"{v:+.2f}"
+                for v in old_deg
+            )
+            + "]",
+            flush=True,
+        )
+
+        print(
+            "[HANDOVER PREVIEW] "
+            "actual_deg      = ["
+            + ", ".join(
+                f"{v:+.2f}"
+                for v in actual_deg
+            )
+            + "]",
+            flush=True,
+        )
+
+        print(
+            "[HANDOVER PREVIEW] "
+            "est_vel_deg_s   = ["
+            + ", ".join(
+                f"{v:+.3f}"
+                for v in (
+                    velocity_est_deg_s[
+                        :n_arm
+                    ]
+                )
+            )
+            + "]",
+            flush=True,
+        )
+
+        print(
+            "[HANDOVER PREVIEW] "
+            "gravity         = ["
+            + ", ".join(
+                f"{v:+.3f}"
+                for v in gravity
+            )
+            + "]",
+            flush=True,
+        )
+
+        print(
+            "[HANDOVER PREVIEW] "
+            "ff              = ["
+            + ", ".join(
+                f"{v:+.3f}"
+                for v in torque_ff
+            )
+            + "]",
+            flush=True,
+        )
+
+        print(
+            "[HANDOVER PREVIEW] "
+            "proposed_deg    = ["
+            + ", ".join(
+                f"{v:+.2f}"
+                for v in proposed_deg
+            )
+            + "]",
+            flush=True,
+        )
+
+        print(
+            "[HANDOVER PREVIEW] "
+            "proposed-actual = ["
+            + ", ".join(
+                f"{v:+.2f}"
+                for v in (
+                    proposed_deg[
+                        :n_arm
+                    ]
+                    - actual_deg[
+                        :n_arm
+                    ]
+                )
+            )
+            + "]",
+            flush=True,
+        )
+
+    # ========================================================
+    # Gravity calculation
+    # ========================================================
+
+    def _compute_gravity_torque(
+        self,
+    ):
+        """
+        Calculate static MuJoCo bias/gravity torque from
+        latest real qpos.
+
+        MuJoCo qvel is explicitly forced to zero.
+        """
+
+        gravity = np.zeros(
+            7,
+            dtype=np.float64,
+        )
+
+        if self.latest_state is None:
+            return gravity
+
+        qpos = np.asarray(
+            self.latest_state["qpos"],
+            dtype=np.float64,
+        ).reshape(-1)
+
+        if qpos.shape[0] < 7:
+            return gravity
+
+        if not np.all(
+            np.isfinite(
+                qpos[:7]
+            )
+        ):
+            return gravity
+
+        data = self._gravity_data
+
+        data.qpos[:] = 0.0
+        data.qvel[:] = 0.0
+
+        for i in range(
+            7
+        ):
+            data.qpos[
+                self._gravity_qpos_adrs[
+                    i
+                ]
+            ] = qpos[i]
+
+        if (
+            qpos.shape[0] >= 8
+            and np.isfinite(
+                qpos[7]
+            )
+        ):
+            for qpos_adr in (
+                self._finger_qpos_adrs
+            ):
+                data.qpos[
+                    qpos_adr
+                ] = qpos[7]
+
+        mujoco.mj_forward(
+            self._gravity_model,
+            data,
+        )
+
+        for i in range(
+            7
+        ):
+            gravity[i] = (
+                data.qfrc_bias[
+                    self._gravity_dof_adrs[
+                        i
+                    ]
+                ]
+            )
+
+        if not np.all(
+            np.isfinite(
+                gravity
+            )
+        ):
+            print(
+                "[GRAVITY] invalid gravity "
+                "vector -> using zeros",
+                flush=True,
+            )
+
+            gravity[:] = 0.0
+
+        return gravity
+
+    # ========================================================
+    # Gravity feedforward
+    # ========================================================
+
+    def _build_feedforward(
+        self,
+    ):
+        gravity = (
+            self._compute_gravity_torque()
+        )
+
+        torque_ff = (
+            self.gravity_scale
+            * gravity
+        )
+
+        torque_ff = np.clip(
+            torque_ff,
+            -self.GRAVITY_TORQUE_LIMIT_NM,
+            self.GRAVITY_TORQUE_LIMIT_NM,
+        )
+
+        return (
+            gravity,
+            torque_ff,
+        )
+
+    # ========================================================
+    # Gravity diagnostics
+    # ========================================================
+
+    def _maybe_print_gravity(
+        self,
+        gravity,
+        torque_ff,
+    ):
+        now = time.monotonic()
+
+        if (
+            now
+            - self._last_gravity_log_s
+            < 1.0
+        ):
+            return
+
+        self._last_gravity_log_s = now
+
+        mode = (
+            "DRY"
+            if self.gravity_dry_run
+            else "ACTIVE"
+        )
+
+        print(
+            f"[GRAVITY {mode}] "
+            "gravity = ["
+            + ", ".join(
+                f"{v:+.3f}"
+                for v in gravity
+            )
+            + "]",
+            flush=True,
+        )
+
+        print(
+            f"[GRAVITY {mode}] "
+            "ff      = ["
+            + ", ".join(
+                f"{v:+.3f}"
+                for v in torque_ff
+            )
+            + "]",
+            flush=True,
+        )
+
+    # ========================================================
+    # Position command
+    # ========================================================
+
+    def send_position(
+        self,
+        position,
+    ):
+        """
+        Send position command.
+
+        DRY RUN:
+            calculate gravity,
+            print it,
+            send original zero-FF position command.
+
+        ACTIVE:
+            preserve safety checker,
+            add gravity FF to MIT tau.
+        """
+
+        if not self._gravity_active:
+            return super().send_position(
+                position
+            )
+
+        gravity, torque_ff = (
+            self._build_feedforward()
+        )
+
+        self._maybe_print_gravity(
+            gravity,
+            torque_ff,
+        )
+
+        # ====================================================
+        # Dry run
+        # ====================================================
+
+        if self.gravity_dry_run:
+            return super().send_position(
+                position
+            )
+
+        # ====================================================
+        # Active gravity compensation
+        # ====================================================
+
+        command_time_s = (
+            time.monotonic()
+        )
+
+        if (
+            self._safety_stop_reason
+            is not None
+        ):
+            self._warn_safety_stop(
+                command_time_s
+            )
+
+            return False
+
+        elapsed_s = max(
+            command_time_s
+            - self.last_command_time_s,
+            0.0,
+        )
+
+        dt_s = min(
+            elapsed_s,
+            base_driver.MAX_COMMAND_DT_S,
+        )
+
+        checked_result = (
+            self.safety_checker.check(
+                position,
+                driver=self,
+                dt_s=dt_s,
+            )
+        )
+
+        if not checked_result.is_safe:
+
+            if (
+                checked_result.force_stop
+            ):
+                self._safety_stop_reason = (
+                    checked_result.message
+                )
+
+                self._warn_safety_stop(
+                    command_time_s
+                )
+
+                return False
+
+            if (
+                checked_result
+                .fixed_joint_positions
+                is not None
+            ):
+                position = (
+                    checked_result
+                    .fixed_joint_positions
+                )
+
+        target_pos = np.array(
+            position,
+            dtype=float,
+        )
+
+        # ====================================================
+        # One-shot command continuity diagnostic
+        #
+        # PRINT ONLY.
+        # ====================================================
+
+        if not hasattr(
+            self,
+            "_command_diag_printed",
+        ):
+
+            try:
+                previous_command = np.asarray(
+                    self.last_command,
+                    dtype=np.float64,
+                ).reshape(-1)
+
+                previous_command_deg = (
+                    np.rad2deg(
+                        previous_command
+                    )
+                )
+
+                incoming_target_deg = (
+                    np.rad2deg(
+                        target_pos
+                    )
+                )
+
+                print(
+                    "[COMMAND DIAG] "
+                    "previous_command_deg = ["
+                    + ", ".join(
+                        f"{v:+.2f}"
+                        for v in (
+                            previous_command_deg
+                        )
+                    )
+                    + "]",
+                    flush=True,
+                )
+
+                print(
+                    "[COMMAND DIAG] "
+                    "incoming_target_deg  = ["
+                    + ", ".join(
+                        f"{v:+.2f}"
+                        for v in (
+                            incoming_target_deg
+                        )
+                    )
+                    + "]",
+                    flush=True,
+                )
+
+                n_diag = min(
+                    previous_command_deg.shape[
+                        0
+                    ],
+                    incoming_target_deg.shape[
+                        0
+                    ],
+                )
+
+                print(
+                    "[COMMAND DIAG] "
+                    "command_delta_deg    = ["
+                    + ", ".join(
+                        f"{v:+.2f}"
+                        for v in (
+                            incoming_target_deg[
+                                :n_diag
+                            ]
+                            - previous_command_deg[
+                                :n_diag
+                            ]
+                        )
+                    )
+                    + "]",
+                    flush=True,
+                )
+
+                latest_state = getattr(
+                    self,
+                    "latest_state",
+                    None,
+                )
+
+                if (
+                    isinstance(
+                        latest_state,
+                        dict,
+                    )
+                    and "qpos"
+                    in latest_state
+                ):
+                    actual_qpos = np.asarray(
+                        latest_state["qpos"],
+                        dtype=np.float64,
+                    ).reshape(-1)
+
+                    actual_deg = np.rad2deg(
+                        actual_qpos
+                    )
+
+                    print(
+                        "[COMMAND DIAG] "
+                        "actual_deg           = ["
+                        + ", ".join(
+                            f"{v:+.2f}"
+                            for v in actual_deg
+                        )
+                        + "]",
+                        flush=True,
+                    )
+
+                    n_actual = min(
+                        previous_command_deg
+                        .shape[0],
+                        actual_deg.shape[0],
+                    )
+
+                    print(
+                        "[COMMAND DIAG] "
+                        "prev_minus_actual    = ["
+                        + ", ".join(
+                            f"{v:+.2f}"
+                            for v in (
+                                previous_command_deg[
+                                    :n_actual
+                                ]
+                                - actual_deg[
+                                    :n_actual
+                                ]
+                            )
+                        )
+                        + "]",
+                        flush=True,
+                    )
+
+            except Exception as e:
+                print(
+                    "[COMMAND DIAG] failed: "
+                    + repr(
+                        e
+                    ),
+                    flush=True,
+                )
+
+            self._command_diag_printed = True
+
+        # ====================================================
+        # Build MIT command
+        # ====================================================
+
+        torque_command = np.zeros(
+            self.num_mit_motors,
+            dtype=np.float64,
+        )
+
+        n_arm = min(
+            7,
+            self.num_mit_motors,
+        )
+
+        torque_command[
+            :n_arm
+        ] = torque_ff[
+            :n_arm
+        ]
+
+        mit_params = [
+            oa.MITParam(
+                self.kps[i],
+                self.kds[i],
+                target_pos[i]
+                + self.joint_offsets[i],
+                0.0,
+                float(
+                    torque_command[i]
+                ),
+            )
+            for i in range(
+                self.num_mit_motors
+            )
+        ]
+
+        dispatch_timestamp_ns = (
+            time.time_ns()
+        )
+
+        self.openarm.get_arm().mit_control_all(
+            mit_params
+        )
+
+        # ====================================================
+        # Gripper
+        # ====================================================
+
+        if self.gripper_posforce:
+            self.openarm.get_gripper().set_position(
+                target_pos[-1]
+                + self.joint_offsets[-1],
+                speed_rad_s=(
+                    self.gripper_posforce_limits[
+                        0
+                    ]
+                ),
+                torque_pu=(
+                    self.gripper_posforce_limits[
+                        1
+                    ]
+                    / 4.5
+                ),
+            )
+
+        # ====================================================
+        # Original bookkeeping
+        # ====================================================
+
+        self.last_command = (
+            target_pos
+        )
+
+        self.last_command_time_s = (
+            command_time_s
+        )
+
+        self.last_command_dispatch_timestamp_ns = (
+            dispatch_timestamp_ns
+        )
+
+        self.set_latest_state(
+            timeout_us=300
+        )
+
+        return True

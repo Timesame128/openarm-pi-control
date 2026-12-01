@@ -1,0 +1,70 @@
+nodes:
+
+  # ==========================================================
+  # MuJoCo
+  # ==========================================================
+  - id: mujoco
+    build: pip install -e nodes/dora-openarm-mujoco
+    path: dora-openarm-mujoco
+    args: "--viewer"
+
+    inputs:
+      move_position_right: keyboard/move_position_right
+      request_position: dora/timer/millis/4
+
+    outputs:
+      - status
+      - position_right
+      - position_left
+
+
+  # ==========================================================
+  # FK
+  # ==========================================================
+  - id: fk
+    build: pip install -e nodes/dora-openarm-kinematics
+    path: dora-openarm-fk
+
+    inputs:
+      position_right: mujoco/position_right
+      position_left: mujoco/position_left
+
+    outputs:
+      - pose_right
+      - pose_left
+      - status
+
+
+  # ==========================================================
+  # Keyboard controller
+  # ==========================================================
+  - id: keyboard
+    build: pip install -e nodes/dora-openarm-keyboard
+    path: dora-openarm-keyboard
+
+    inputs:
+      initial_pose: fk/pose_right
+      current_position: mujoco/position_right
+      ik_position_right: ik/position_right
+
+    outputs:
+      - target_right
+      - move_position_right
+
+
+  # ==========================================================
+  # IK
+  # ==========================================================
+  - id: ik
+    build: pip install -e nodes/dora-openarm-kinematics
+    path: dora-openarm-ik
+
+    args: "--mode right --tick-hz 250 --limit-velocity"
+
+    inputs:
+      target_right: keyboard/target_right
+
+    outputs:
+      - position_right
+      - position_left
+      - status

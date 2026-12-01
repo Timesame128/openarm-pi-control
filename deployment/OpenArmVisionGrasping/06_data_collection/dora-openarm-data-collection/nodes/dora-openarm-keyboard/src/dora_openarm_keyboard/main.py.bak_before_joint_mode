@@ -1,0 +1,433 @@
+import math
+import tkinter as tk
+
+import dora
+import pyarrow as pa
+
+
+# ============================================================
+# Control parameters
+# ============================================================
+
+POS_STEP_FINE = 0.01     # Ctrl+1: 1 cm
+POS_STEP_FAST = 0.05     # Ctrl+2: 5 cm
+
+ROT_STEP_DEG = 5.0       # J/L: 5 degrees
+GRIPPER_STEP = 0.05
+
+GRIPPER_MIN = -0.70
+GRIPPER_MAX = 0.30
+
+
+# ============================================================
+# Dora pose type
+# pose = [x, y, z, qw, qx, qy, qz, gripper]
+# ============================================================
+
+POSE_TYPE = pa.struct([
+    ("pose", pa.list_(pa.float32()))
+])
+
+
+# ============================================================
+# Keyboard mapping
+# ============================================================
+
+KEY_MAP = {
+    "w": "前移 +X",
+    "s": "后移 -X",
+    "a": "左移 +Y",
+    "d": "右移 -Y",
+    "r": "上移 +Z",
+    "f": "下移 -Z",
+    "j": "末端左旋",
+    "l": "末端右旋",
+    "g": "夹爪闭合",
+    "h": "夹爪张开",
+}
+
+
+# ============================================================
+# Dora data helpers
+# ============================================================
+
+def build_pose_output(pose):
+    return pa.array(
+        [{"pose": [float(v) for v in pose]}],
+        type=POSE_TYPE,
+    )
+
+
+def extract_pose(value):
+    data = value.to_pylist()
+
+    if not data:
+        return None
+
+    row = data[0]
+
+    if isinstance(row, dict):
+        pose = row.get("pose")
+    else:
+        pose = row
+
+    if pose is None or len(pose) != 8:
+        return None
+
+    return [float(v) for v in pose]
+
+
+# ============================================================
+# Quaternion helpers
+# ============================================================
+
+def quat_multiply(q1, q2):
+    w1, x1, y1, z1 = q1
+    w2, x2, y2, z2 = q2
+
+    return [
+        w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2,
+        w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2,
+        w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2,
+        w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2,
+    ]
+
+
+def normalize_quaternion(q):
+    norm = math.sqrt(sum(v * v for v in q))
+
+    if norm < 1e-12:
+        return [1.0, 0.0, 0.0, 0.0]
+
+    return [v / norm for v in q]
+
+
+def rotate_about_z(pose, degrees):
+    angle = math.radians(degrees)
+    half = angle / 2.0
+
+    dq = [
+        math.cos(half),
+        0.0,
+        0.0,
+        math.sin(half),
+    ]
+
+    q = pose[3:7]
+
+    # World-Z incremental rotation
+    q_new = normalize_quaternion(
+        quat_multiply(dq, q)
+    )
+
+    pose[3:7] = q_new
+
+
+# ============================================================
+# Main
+# ============================================================
+
+def main():
+    node = dora.Node()
+
+    # 当前控制目标
+    target_pose = None
+
+    # 默认启动为 1 cm 精细模式
+    pos_step = POS_STEP_FINE
+
+    running = True
+
+    # --------------------------------------------------------
+    # GUI
+    # --------------------------------------------------------
+
+    root = tk.Tk()
+    root.title("OpenArm Dora Keyboard")
+    root.geometry("560x520")
+
+    title = tk.Label(
+        root,
+        text="OpenArm Dora 键盘笛卡尔遥操作",
+        font=("Arial", 18, "bold"),
+    )
+    title.pack(pady=18)
+
+    help_label = tk.Label(
+        root,
+        text=(
+            "W/S：X 前后\n"
+            "A/D：Y 左右\n"
+            "R/F：Z 上下\n"
+            "J/L：末端旋转 ±5°\n"
+            "G/H：夹爪闭合 / 张开\n\n"
+            "Ctrl+1：1 cm 精细模式\n"
+            "Ctrl+2：5 cm 快速模式\n\n"
+            "ESC：退出"
+        ),
+        font=("Arial", 13),
+    )
+    help_label.pack(pady=8)
+
+    step_label = tk.Label(
+        root,
+        text="当前移动步长：1 cm",
+        font=("Arial", 13, "bold"),
+    )
+    step_label.pack(pady=4)
+
+    status = tk.Label(
+        root,
+        text="等待 MuJoCo / FK 初始姿态...",
+        font=("Arial", 14, "bold"),
+    )
+    status.pack(pady=12)
+
+    pose_label = tk.Label(
+        root,
+        text="Pose: --",
+        font=("Courier", 11),
+    )
+    pose_label.pack(pady=10)
+
+    # --------------------------------------------------------
+    # GUI helpers
+    # --------------------------------------------------------
+
+    def update_pose_label():
+        if target_pose is None:
+            return
+
+        pose_label.config(
+            text=(
+                f"XYZ = "
+                f"{target_pose[0]:+.3f}, "
+                f"{target_pose[1]:+.3f}, "
+                f"{target_pose[2]:+.3f}\n"
+                f"Gripper = {target_pose[7]:+.3f}"
+            )
+        )
+
+    def set_pos_step(step):
+        nonlocal pos_step
+
+        pos_step = step
+
+        if abs(step - POS_STEP_FINE) < 1e-9:
+            mode_name = "1 cm"
+            mode_detail = "精细模式"
+        else:
+            mode_name = "5 cm"
+            mode_detail = "快速模式"
+
+        step_label.config(
+            text=f"当前移动步长：{mode_name}"
+        )
+
+        status.config(
+            text=f"已切换：{mode_name} {mode_detail}"
+        )
+
+        print(
+            f"POSITION STEP -> {mode_name} {mode_detail}",
+            flush=True,
+        )
+
+    # --------------------------------------------------------
+    # Keyboard control
+    # --------------------------------------------------------
+
+    def on_key_press(event):
+        nonlocal target_pose, running
+
+        key = event.keysym.lower()
+
+        # ESC 退出
+        if key == "escape":
+            running = False
+            root.destroy()
+            return
+
+        # 只处理定义好的控制键
+        if key not in KEY_MAP:
+            return
+
+        # 必须先收到 FK 当前姿态
+        if target_pose is None:
+            status.config(
+                text="尚未收到 FK 初始姿态，暂不能控制"
+            )
+            return
+
+        # ----------------------------------------------------
+        # Cartesian position
+        # ----------------------------------------------------
+
+        if key == "w":
+            target_pose[0] += pos_step
+
+        elif key == "s":
+            target_pose[0] -= pos_step
+
+        elif key == "a":
+            target_pose[1] += pos_step
+
+        elif key == "d":
+            target_pose[1] -= pos_step
+
+        elif key == "r":
+            target_pose[2] += pos_step
+
+        elif key == "f":
+            target_pose[2] -= pos_step
+
+        # ----------------------------------------------------
+        # End-effector rotation
+        # ----------------------------------------------------
+
+        elif key == "j":
+            rotate_about_z(
+                target_pose,
+                ROT_STEP_DEG,
+            )
+
+        elif key == "l":
+            rotate_about_z(
+                target_pose,
+                -ROT_STEP_DEG,
+            )
+
+        # ----------------------------------------------------
+        # Gripper
+        # ----------------------------------------------------
+
+        elif key == "g":
+            target_pose[7] = max(
+                GRIPPER_MIN,
+                target_pose[7] - GRIPPER_STEP,
+            )
+
+        elif key == "h":
+            target_pose[7] = min(
+                GRIPPER_MAX,
+                target_pose[7] + GRIPPER_STEP,
+            )
+
+        # ----------------------------------------------------
+        # Send target pose to IK
+        # ----------------------------------------------------
+
+        node.send_output(
+            "target_right",
+            build_pose_output(target_pose),
+        )
+
+        status.config(
+            text=(
+                f"{key.upper()} → {KEY_MAP[key]} "
+                f"| XYZ步长 {pos_step * 100:.0f} cm"
+            )
+        )
+
+        update_pose_label()
+
+        print(
+            f"{key.upper()} -> "
+            f"{KEY_MAP[key]} | "
+            f"step={pos_step:.3f} m | "
+            f"target={target_pose}",
+            flush=True,
+        )
+
+    # --------------------------------------------------------
+    # Key bindings
+    # --------------------------------------------------------
+
+    root.bind(
+        "<KeyPress>",
+        on_key_press,
+    )
+
+    root.bind(
+        "<Control-Key-1>",
+        lambda event: set_pos_step(POS_STEP_FINE),
+    )
+
+    root.bind(
+        "<Control-Key-2>",
+        lambda event: set_pos_step(POS_STEP_FAST),
+    )
+
+    root.focus_force()
+
+    print(
+        "Keyboard node started.",
+        flush=True,
+    )
+
+    print(
+        "Default position step: 1 cm",
+        flush=True,
+    )
+
+    print(
+        "Ctrl+1 -> 1 cm | Ctrl+2 -> 5 cm",
+        flush=True,
+    )
+
+    print(
+        "Waiting for initial_pose from FK...",
+        flush=True,
+    )
+
+    # --------------------------------------------------------
+    # Dora event loop
+    # --------------------------------------------------------
+
+    try:
+        for event in node:
+            if not running:
+                break
+
+            if event["type"] == "INPUT":
+                if event["id"] == "initial_pose":
+                    pose = extract_pose(
+                        event["value"]
+                    )
+
+                    if (
+                        pose is not None
+                        and target_pose is None
+                    ):
+                        # 始终以 MuJoCo / FK 当前实际姿态
+                        # 作为键盘增量控制的初始基准
+                        target_pose = pose
+
+                        status.config(
+                            text="已收到初始姿态，可以按键控制"
+                        )
+
+                        update_pose_label()
+
+                        print(
+                            f"Initial pose received: {target_pose}",
+                            flush=True,
+                        )
+
+            try:
+                root.update_idletasks()
+                root.update()
+
+            except tk.TclError:
+                break
+
+    finally:
+        try:
+            root.destroy()
+
+        except tk.TclError:
+            pass
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,78 @@
+nodes:
+- id: drag-left
+  path: /usr/bin/env
+  args: python episode4-forward-ytzlzxpi/drag_follower.py
+  env:
+    DIRECTORY: datasets
+    NAME: left_arm_drag_block_to_box_rgb_dual
+    OPENARM_DRAG_PAUSE_AT_START: '1'
+    OPENARM_DRAG_START_AT_BEGINNING: '1'
+  inputs:
+    command: drag-ui/command
+    record_result: recorder/result
+    tick:
+      source: dora/timer/millis/20
+      queue_size: 1
+  outputs:
+  - position
+  - action
+  - session
+  - record_command
+- id: drag-ui
+  path: /usr/bin/env
+  args: python episode4-forward-ytzlzxpi/drag_ui.py
+  env:
+    DIRECTORY: datasets
+    NAME: left_arm_drag_block_to_box_rgb_dual
+  inputs:
+    session: drag-left/session
+    record_result: recorder/result
+    position:
+      source: drag-left/position
+      queue_size: 1
+    ui_tick: dora/timer/millis/20
+  outputs:
+  - command
+- id: camera-main
+  path: /usr/bin/env
+  args: python collection/wrist_camera.py --view main
+  env:
+    CAPTURE_FPS: '15'
+  inputs:
+    tick:
+      source: dora/timer/millis/66
+      queue_size: 1
+  outputs:
+  - image
+- id: camera-wrist-left
+  path: /usr/bin/env
+  args: python collection/wrist_camera.py
+  inputs:
+    tick: dora/timer/millis/100
+  outputs:
+  - image
+- id: recorder
+  path: /usr/bin/env
+  args: python collection/recorder.py
+  env:
+    DIRECTORY: datasets
+    NAME: left_arm_drag_block_to_box_rgb_dual
+    METADATA_FILE: episode4-forward-ytzlzxpi/drag_metadata.yaml
+    OPERATION_TYPE: teleop
+  inputs:
+    command: drag-left/record_command
+    arm_left_action: drag-left/action
+    arm_left_observation: drag-left/position
+    camera_main: camera-main/image
+    camera_wrist_left: camera-wrist-left/image
+  outputs:
+  - result
+- id: replay-cameras
+  path: /usr/bin/env
+  args: python episode4-forward-ytzlzxpi/record_replay_cameras.py
+  env:
+    OPENARM_REPLAY_IMAGES: /home/timesame/openarm_reproduce_20261017/left-keyboard-posforce-1bbed656/episode4-forward-ytzlzxpi/replay_camera
+  inputs:
+    session: drag-left/session
+    camera_main: camera-main/image
+    camera_wrist_left: camera-wrist-left/image
