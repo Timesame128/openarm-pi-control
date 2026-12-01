@@ -1,6 +1,35 @@
-# OpenArm π Control
+# OpenArm 左臂控制与示教
 
-π0.5视觉策略到OpenArm真机运动的控制模块。
+从这里开发键盘示教、手拖和回放、双相机采集、训练数据导出及 π0.5 抓取控制。日常代码在 `main`。Ubuntu 原部署各阶段的源码保存在 Git 标签 `ubuntu-source-20261201`。
+
+| 要做的事 | 入口 | 实现 |
+| --- | --- | --- |
+| 手拖示教、保存轨迹、回放 | `teaching/teach.sh`，桌面入口 `teaching/run-drag-desktop.sh` | `drag_task.py` 选任务，`drag_follower.py` 驱动会话，`drag_driver.py` 与 `drag_trajectory.py` 记录和回放关节轨迹 |
+| 键盘示教或方块入盒 | `teaching/keyboard.sh`、`teaching/block-to-box.sh` | 对应的 Dora 运行图连接输入、控制、相机和记录器 |
+| 录制的双相机数据转训练集 | `teaching/export.sh 原始数据集 新输出目录` | `collection/export_pi05.py` 按时间戳配对，`pi05_kinematics.py` 编码位姿与动作，`pi05_lerobot.py` 写 Parquet |
+| π 观测、推理和执行反馈 | `python -m openarm_control --help` | `src/openarm_control/` 内的感知、策略、运动、伺服与硬件模块 |
+| 查旧实现 | `git ls-tree --name-only ubuntu-source-20261201:deployment` | 旧版闭环、J2、ROS 2 试验和代码备份保留原部署路径 |
+
+```mermaid
+flowchart LR
+  T[键盘或手拖示教] --> C[参考、驱动与编码器]
+  C -->|实测反馈| T
+  C -->|实测关节与教师动作| R[recorder.py]
+  V[主相机与腕相机] -->|带时间戳的 RGB| R
+  R --> E[episode]
+  E --> X[export_pi05.py]
+  X --> L[LeRobot 训练集]
+  V --> O[π 观测]
+  C -->|当前关节状态| O
+  O --> P[AutoDL 上的 π 服务]
+  P --> A[动作缓冲、坐标变换与 IK]
+  A --> S[伺服与 CAN 执行]
+  S -->|新一拍反馈| O
+```
+
+手拖与键盘的环境、运行图和离线检查见[示教工作区](teaching/README.md)。采集数据和训练集由目录或命令行参数传入；模型网格、标定和控制测试与代码一起版本化。GPU 训练和推理使用独立的 AutoDL OpenPI 项目。
+
+## π 控制模块
 
 ```text
 src/openarm_control/
@@ -54,9 +83,9 @@ python -m openarm_control verify-baseline --robot-root vendor/frozen_robot
 
 固定桌面抓取与放置的任务契约、阶段完成条件和最新反馈故障离线回归见[第一阶段计划](docs/pick_and_place_plan.md)。该计划尚未接入真机执行。
 
-## 键盘示教与数据采集
+## π 控制器中的键盘离线适配
 
-已确定采用键盘人工示教。本轮提供已有观测和教师指令的离线归档、校验与双相机HTML回放：pack-episode、verify-episode、replay-episode。文件驱动的键盘适配已接入，实时设备与训练格式转换尚未接入。数据契约、命令及后续接入顺序见[采集说明](docs/data_collection.md)。
+本节记录 2026-11-10 的文件驱动适配，提供 pack-episode、verify-episode、replay-episode 三个离线入口。现行 Dora 双相机示教与训练格式转换见上方的示教工作区。数据契约、命令及后续接入顺序见[采集说明](docs/data_collection.md)。
 
 键盘按下/松开事件可通过replay-keyboard离线生成教师指令与episode，原始按键及owner反馈独立保留。输入约定、保持键语义和真实接入边界见[键盘适配](docs/keyboard_teacher.md)。
 

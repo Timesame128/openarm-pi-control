@@ -1,0 +1,182 @@
+# Copyright 2026 Enactic, Inc.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Dedicated left-only profile. No right follower is present in the dataflow.
+# Inherited native absolute limits / zero offsets / gains remain unchanged.
+# Native MIT template; the collection entry selects POS_FORCE for J8.
+joint_limits:
+  right_arm:
+  - - -1.3963
+    - 2.0
+  - - -0.17453
+    - 2.0
+  - - -1.5708
+    - 1.5708
+  - - 0.0
+    - 2.4435
+  - - -1.5708
+    - 1.5708
+  - - -0.7854
+    - 0.7854
+  - - -1.5708
+    - 1.5708
+  - - -1.0472
+    - 0.4
+  left_arm:
+  - - -2.0
+    - 1.3963
+  - - -2.0
+    - 0.17453
+  - - -1.5708
+    - 1.5708
+  - - 0.0
+    - 2.4435
+  - - -1.5708
+    - 1.5708
+  - - -0.7854
+    - 0.7854
+  - - -1.5708
+    - 1.5708
+  - - -0.4
+    - 1.0472
+joint_offsets:
+  right_arm:
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  left_arm:
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+joint_delta_position_limits:
+- 0.001
+- 0.001
+- 0.001
+- 0.001
+- 0.001
+- 0.001
+- 0.001
+- 0.001
+joint_velocity_limits:
+- 0.05
+- 0.05
+- 0.05
+- 0.05
+- 0.05
+- 0.05
+- 0.05
+- 0.05
+can_interface:
+  right_arm: can0
+  left_arm: can1
+motor_config:
+  types:
+  - DM8009
+  - DM8009
+  - DM4340
+  - DM4340
+  - DM4310
+  - DM4310
+  - DM4310
+  - DM4310
+  send_ids:
+  - 1
+  - 2
+  - 3
+  - 4
+  - 5
+  - 6
+  - 7
+  - 8
+  recv_ids:
+  - 17
+  - 18
+  - 19
+  - 20
+  - 21
+  - 22
+  - 23
+  - 24
+gripper_posforce: false
+gripper_posforce_limits:
+- 50.0
+- &j8_request_nm 2.0  # J8 request budget from block-pick-enable-gwzTlp/operator.json.
+control_gains:
+  kps: &desktop_kps
+  - 230.0
+  - 230.0
+  - 190.0
+  - 190.0
+  - 30.0
+  - 30.0
+  - 30.0
+  - 10.0
+  kds: &desktop_kds
+  - 2.7
+  - 2.7
+  - 2.2
+  - 2.2
+  - 1.5
+  - 1.5
+  - 1.5
+  - 0.2
+start:
+  moves: []
+stop:
+  moves: []
+left_safe:
+  hardware_enabled: true
+  support_plan: null
+  # 2026-11-24 本机标定复核：沿用左臂七轴官方标定及 pi_left_frame_gripper_20261020/gripper_fullstroke.json 的 J8 端点。现场确认硬件未拆换、零位未改。
+  calibration_verified: true
+  active_duration_s: null  # Full keyboard teaching ends on the operator's return request.
+  max_offset_rad: 0.05
+  notes: PREPARATION ONLY. Original example zero offsets and PD gains are not calibration
+    or load-support proof. No hardware qualification is implied.
+
+# Fixed gains and zero arm feedforward precede the 2 s gravity handover.
+# The collection driver sends J8 position and a per-unit current limit.
+keyboard_support_plan: &keyboard_support_plan
+  seed_kps: *desktop_kps
+  hold_kps: *desktop_kps
+  seed_kds: *desktop_kds
+  hold_kds: *desktop_kds
+  seed_torques: &startup_zero_ff [0, 0, 0, 0, 0, 0, 0, 0]
+  hold_torques: *startup_zero_ff
+  # Request limits (Nm), in motor_config.types order. J1-J7 cap MIT
+  # feedforward. J8 uses the collection driver's Nm-to-POS_FORCE conversion.
+  torque_limits: [20.0, 20.0, 9.0, 9.0, 3.0, 3.0, 3.0, *j8_request_nm]
+  gripper_feedback_limit_nm: 2.50
+  ramp_steps: 2  # Two native feedback/hold cycles at identical gains and zero FF.
+  calibration_reference: /home/timesame/openarm_reproduce_20261017/pi_left_joint_calibration_20261020/official_joint_calibration.json
+  loaded_support_reference: null
+  fault_handoff_reference: null
+
+# Hand guidance, playback and final hold inherit the same torque_limits.
+# A field copy requires its own loaded-support and stop-handoff references.
+drag_support_plan:
+  <<: *keyboard_support_plan
+  gripper_contact_torque_nm: 1.00
+  loaded_support_reference: null
+  fault_handoff_reference: null

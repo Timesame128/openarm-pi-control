@@ -1,3 +1,6 @@
 * text eol=lf
 vendor/** -text
 config/** -text
+teaching/lib/openarm_control/** -text
+*.stl -text
+*.STL -text

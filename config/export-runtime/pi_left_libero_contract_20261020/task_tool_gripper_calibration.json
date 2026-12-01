@@ -1,0 +1,223 @@
+{
+  "schema": "openarm_left_pi_calibration_v1",
+  "arm_side": "left",
+  "joint_names": [
+    "openarm_left_joint1",
+    "openarm_left_joint2",
+    "openarm_left_joint3",
+    "openarm_left_joint4",
+    "openarm_left_joint5",
+    "openarm_left_joint6",
+    "openarm_left_joint7"
+  ],
+  "motor_sign": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+  ],
+  "motor_offset_rad": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "arm_zero_and_direction_verified": true,
+  "policy_from_arm_base_matrix": [
+    [
+      1.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    [
+      0.0,
+      1.0,
+      0.0,
+      0.0325
+    ],
+    [
+      0.0,
+      0.0,
+      1.0,
+      1.574
+    ],
+    [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "openarm_tcp_to_policy_eef_matrix": [
+    [
+      0.0,
+      0.0,
+      1.0,
+      0.0
+    ],
+    [
+      0.0,
+      -1.0,
+      0.0,
+      0.0
+    ],
+    [
+      1.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "frame_alignment_verified": true,
+  "gripper_samples": [
+    {
+      "motor_rad": 0.024986648355840302,
+      "aperture_m": 0.001
+    },
+    {
+      "motor_rad": 0.17948424505989102,
+      "aperture_m": 0.029
+    },
+    {
+      "motor_rad": 0.20962081330586635,
+      "aperture_m": 0.034
+    },
+    {
+      "motor_rad": 0.25463492790112063,
+      "aperture_m": 0.043
+    },
+    {
+      "motor_rad": 0.3702220187685956,
+      "aperture_m": 0.063
+    },
+    {
+      "motor_rad": 0.7814526588845663,
+      "aperture_m": 0.134
+    }
+  ],
+  "gripper_aperture_verified": false,
+  "notes": "Operator tabletop registration and official nominal tool transform installed. Full usable gripper stroke and rate-limited action mapping recorded. Aperture is a coarse ruler interpolation; precision is unverified. Learned-policy hardware execution remains disabled.",
+  "reuse_provenance": {
+    "mode": "official_peer_calibrated_motor_zero_convention",
+    "source_config": "/home/timesame/openarm_reproduce_20261017/OpenArmVisionGrasping/06_data_collection/dora-openarm-data-collection/lib/openarm_driver/src/openarm_driver/configs/openarm_cell_higher_pd_zero_offset.yaml",
+    "peer_feedback_equation": "model_joint = raw_motor - joint_offsets",
+    "adapter_equation": "model_joint = motor_sign * raw_motor + motor_offset_rad",
+    "official_ros_feedback_source": "/home/timesame/ros2_ws/src/openarm_ros2/openarm_hardware/src/openarm_simple_hardware.cpp:262",
+    "software_convention_reused": true,
+    "current_left_arm_hardware_calibration_history_confirmed": true,
+    "no_motor_zero_writes": true,
+    "no_hardware_motion": true,
+    "confirmation_file": "/home/timesame/openarm_reproduce_20261017/pi_left_joint_calibration_20261020/official_zero_operator_confirmation_20261020.json",
+    "verification_basis": "operator_confirmed_prior_official_calibration_and_unchanged_hardware",
+    "precision_remeasured_this_session": false
+  },
+  "frame_registration": {
+    "basis": "operator_ruler_tabletop_registration_and_official_nominal_tool",
+    "operator_statement": "p在o的正左边大约95mm。底座水平固定，机身正前方为工作区。",
+    "table_origin": "selected_workspace_center_O",
+    "axis_definition": "+X machine forward into workspace; +Y machine left; +Z up",
+    "O_forward_of_P_mm": 0,
+    "O_left_of_P_mm": -95,
+    "shoulder_height_above_table_mm": 674,
+    "height_basis": "previous approximate ruler measurement retained; no changed height reported",
+    "task_from_arm_base_matrix": [
+      [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        1.0,
+        0.0,
+        0.0325
+      ],
+      [
+        0.0,
+        0.0,
+        1.0,
+        0.674
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "policy_from_task_matrix": [
+      [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        1.0,
+        0.9
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "policy_reference_environment": "LIBERO Libero_Tabletop_Manipulation table_offset=(0,0,0.90)",
+    "policy_reference_source": "https://github.com/Lifelong-Robot-Learning/LIBERO/blob/master/libero/libero/envs/problems/libero_tabletop_manipulation.py",
+    "target_checkpoint_environment_version_matched": true,
+    "fit_method": "defined parallel axes and manual translation; no multi-point least-squares fit",
+    "measurement_approximate": true,
+    "measurement_uncertainty_mm": null,
+    "independent_physical_validation_residual_mm": null,
+    "precision_metrology_completed": false,
+    "tool_reference": "official openarm_left_grasp_frame, fixed nominal reference at all apertures",
+    "tool_approach_axis": "+X_tcp corresponds to +Z_eef_observation",
+    "tool_finger1_opening_axis": "-Y_tcp corresponds to +Y_eef_observation",
+    "tool_contact_center_at_all_openings_measured": false,
+    "panda_reference_version": "robosuite v1.4.1",
+    "panda_observation_source": "https://github.com/ARISE-Initiative/robosuite/blob/v1.4.1/robosuite/robots/single_arm.py",
+    "panda_gripper_source": "https://github.com/ARISE-Initiative/robosuite/blob/v1.4.1/robosuite/models/assets/grippers/panda_gripper.xml",
+    "execution_eligible": false,
+    "protocol_verification": {
+      "openpi_commit": "acda25930758b2b4c9b2694478114a9310f6db2c",
+      "libero_commit": "f78abd68ee283de9f9be3c8f7e2a9ad60246e95c",
+      "robosuite_protocol_version": "1.4.1",
+      "evidence_file": "checkpoint_contract_audit.json",
+      "scope": "pinned source and CPU contract; chosen nominal 0.90m tabletop reference",
+      "simulator_runtime_validated": false,
+      "all40_task_scene_alignment_verified": false
+    }
+  },
+  "gripper_execution_mapping_verified": true,
+  "fullstroke_gripper_profile": "/home/timesame/openarm_reproduce_20261017/pi_left_frame_gripper_20261020/gripper_fullstroke.json",
+  "execution_eligible": false,
+  "observation_rotation_encoding": {
+    "method": "LIBERO quat2axisangle; quaternion positive-X hemisphere continuous with nominal downward Panda hand",
+    "chart_domain": "tool approach within 60 degrees of policy world -Z",
+    "matrix_geometry_unchanged": true,
+    "shortest_rotvec_prohibited": true
+  }
+}

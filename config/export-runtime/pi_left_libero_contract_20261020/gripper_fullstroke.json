@@ -1,0 +1,89 @@
+{
+  "schema": "openarm_left_fullstroke_gripper_v1",
+  "arm_side": "left",
+  "motor_id": 8,
+  "usable_endpoints_recorded": true,
+  "source_audits_passed": true,
+  "closed_motor_rad": 0.024986648355840302,
+  "open_motor_rad": 0.7814526588845663,
+  "samples": [
+    {
+      "motor_rad": 0.024986648355840302,
+      "aperture_m": 0.001,
+      "source_file": "/home/timesame/openarm_reproduce_20261017/pi_left_calibration_20261019/sessions/20261020T145937Z_0a352624/measurement.json",
+      "source_sha256": "3f5c2883c2874f74367161fb85cf4f3e45043c40e9ee96da37e49d698b8f86c8",
+      "approximate": true,
+      "uncertainty_mm": null
+    },
+    {
+      "motor_rad": 0.17948424505989102,
+      "aperture_m": 0.029,
+      "source_file": "/home/timesame/openarm_reproduce_20261017/pi_left_calibration_20261019/sessions/20261019T130733Z_fd49dab5/measurement.json",
+      "source_sha256": "147d5e5b3772da4ce9ae08a212747e18a0bd6eb16e719872d0d4fde3454dc202",
+      "approximate": true,
+      "uncertainty_mm": null
+    },
+    {
+      "motor_rad": 0.20962081330586635,
+      "aperture_m": 0.034,
+      "source_file": "/home/timesame/openarm_reproduce_20261017/pi_left_calibration_20261019/sessions/20261019T143534Z_b49c1fb6/measurement.json",
+      "source_sha256": "003fa1ae0fcbddf539264cde38bc0c0b3ae3c689c949954da71c0400543fc52a",
+      "approximate": true,
+      "uncertainty_mm": null
+    },
+    {
+      "motor_rad": 0.25463492790112063,
+      "aperture_m": 0.043,
+      "source_file": "/home/timesame/openarm_reproduce_20261017/pi_left_calibration_20261019/sessions/20261019T131233Z_a57e02c2/measurement.json",
+      "source_sha256": "aa30978d1e92e767ec7b8844450957e5c84390bdda62cb7f97f138fd562bf275",
+      "approximate": true,
+      "uncertainty_mm": null
+    },
+    {
+      "motor_rad": 0.3702220187685956,
+      "aperture_m": 0.063,
+      "source_file": "/home/timesame/openarm_reproduce_20261017/pi_left_calibration_20261019/sessions/20261020T150235Z_951e8b64/measurement.json",
+      "source_sha256": "3441b81abd44d0f8fd9b9d941aa2b5bcfe44afc122ef599b6799f11dc047e1ec",
+      "approximate": true,
+      "uncertainty_mm": null
+    },
+    {
+      "motor_rad": 0.7814526588845663,
+      "aperture_m": 0.134,
+      "source_file": "../pi_left_calibration_20261019/sessions/20261020T150902Z_92380fa3/measurement.json",
+      "source_sha256": "78a2a3581c5d1ca2712c0d2d9631197a9d2c0e1c1fcce7cd3baf2b8395b0becb",
+      "approximate": true,
+      "uncertainty_mm": null
+    }
+  ],
+  "full_official_usable_stroke_mapping_ready": true,
+  "mechanical_hard_stops_forced": false,
+  "fully_closed_zero_gap_verified": false,
+  "closed_definition": "near-contact endpoint under low effort; measured residual gap about 1mm",
+  "open_definition": "official left URDF soft upper limit reached; no attempt to force mechanical stop",
+  "motor_zero_unchanged": true,
+  "control_mode_unchanged": true,
+  "action_positive": "close",
+  "action_negative": "open",
+  "action_zero": "hold",
+  "speed_limit_rad_s": 0.025,
+  "max_feedback_age_s": 0.2,
+  "hardware_effort_guard_nm": 0.35,
+  "hardware_position_tracking_guard_rad": 0.06,
+  "proportional_torque_demand_cap_nm": 0.2,
+  "derivative_gain": 0.1,
+  "endpoint_motion_audits": [
+    "/home/timesame/openarm_reproduce_20261017/pi_left_frame_gripper_20261020/endpoint_runs/20261020T145737Z_df33d6ce/summary.json",
+    "endpoint_runs/20261020T150710Z_ec270596/summary.json"
+  ],
+  "aperture_interpolation": "monotonic piecewise linear; no extrapolation",
+  "physical_width_accuracy_verified": false,
+  "physical_width_uncertainty_mm": null,
+  "ruler_division_mm": 1,
+  "measurements_approximate": true,
+  "virtual_panda_fingers": "[+0.04*f,-0.04*f], f=(measured_width-closed_width)/(open_width-closed_width)",
+  "proxy_semantics_change": "Full usable-stroke fraction replaces the prior absolute physical half-width proxy.",
+  "hardware_control": false,
+  "execution_eligible": false,
+  "note": "Bounded target mapping is ready. Approximate ruler observations do not certify precision or arbitrary learned-policy execution."
+}

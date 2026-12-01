@@ -1,0 +1,8 @@
+fastapi[standard]>=0.141.1
+uvicorn
+jinja2
+opencv-python
+filelock>=3
+PyYAML>=6
+Pillow
+scipy

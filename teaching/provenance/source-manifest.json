@@ -1,0 +1,1317 @@
+{
+  "source": "C:\\Users\\Timesame\\Desktop\\Projects_extracted\\Projects\\OpenArmVisionGrasping\\06_data_collection\\dora-openarm-data-collection",
+  "copy_time_utc": "2026-11-11T10:02:44.582125+00:00",
+  "source_head": "b36f01f2c8bd640feb896e9e85e4a47833a0911f",
+  "source_branch": "main",
+  "source_worktree": "dirty; pinned file hashes are authoritative",
+  "files": [
+    {
+      "path": "nodes/dora-openarm/.editorconfig",
+      "bytes": 713,
+      "sha256": "f8b9b6d97a57bbd4dbabdb340d5cd07adf8cdfb08180d77ae0088611637d245f",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "nodes/dora-openarm/.gitignore",
+      "bytes": 626,
+      "sha256": "83cd93bce05b92e338c2e57bb4bce03148466fd4361dfca521c9099d1a422023",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "nodes/dora-openarm/.pre-commit-config.yaml",
+      "bytes": 847,
+      "sha256": "10bf1369ea52253ec02861ef680bad82b92fdae9585afcadd40370e2ff7004cb",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "nodes/dora-openarm/CODE_OF_CONDUCT.md",
+      "bytes": 5484,
+      "sha256": "e900efb61d49d1a40550bafd0682ec38d8b322691aa1f54661e43bf6d317fa88",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "nodes/dora-openarm/LICENSE",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "nodes/dora-openarm/pyproject.toml",
+      "bytes": 1322,
+      "sha256": "1693d7cdb11951c14a10ef61a2766e36df1d62daab4fa4d9bed6d061193a08fe",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "nodes/dora-openarm/README.md",
+      "bytes": 4795,
+      "sha256": "06f6199967a66b601413352614d858641e800e03630bcb492b5758cc03c1f4d1",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "nodes/dora-openarm/src/dora_openarm/gravity_driver.py",
+      "bytes": 118651,
+      "sha256": "49e1ece3dbd76d5b6443198dcf46a99269deffde2ba7d8d4bca79580610a5342",
+      "source_mtime_ns": 1791898226000000000
+    },
+    {
+      "path": "nodes/dora-openarm/src/dora_openarm/main.py",
+      "bytes": 17217,
+      "sha256": "b077dbdad53a0ebbf07adfb8e02aa16f0ee31ea9369d43cdee2afc4ccb1e1cc7",
+      "source_mtime_ns": 1791857392000000000
+    },
+    {
+      "path": "nodes/dora-openarm/src/dora_openarm/__init__.py",
+      "bytes": 968,
+      "sha256": "192c34939c58cea3896c4ad09cecc74bf25cc1877ae6c2badc5c935a7350e979",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "nodes/dora-openarm-keyboard/pyproject.toml",
+      "bytes": 428,
+      "sha256": "6a1ad25b4fdbc456beecc34f60445a4e083f43dac9b1555af506c69cde5ac213",
+      "source_mtime_ns": 1789994724000000000
+    },
+    {
+      "path": "nodes/dora-openarm-keyboard/src/dora_openarm_keyboard/main.py",
+      "bytes": 39102,
+      "sha256": "6e1cb8e1e26980a2462bb875c06e06c25f73e3cb9aacb6095a7894a75a8e65e8",
+      "source_mtime_ns": 1792501348000000000
+    },
+    {
+      "path": "nodes/dora-openarm-keyboard/src/dora_openarm_keyboard/main.py.JOINT_OK_20260923",
+      "bytes": 19141,
+      "sha256": "a9f6a5b31ebbe0bd462b0710c5cf3127c2c0b043cc5f4f28b64c753803d64be7",
+      "source_mtime_ns": 1790161006000000000
+    },
+    {
+      "path": "nodes/dora-openarm-keyboard/src/dora_openarm_keyboard/__init__.py",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "source_mtime_ns": 1789993954000000000
+    },
+    {
+      "path": "nodes/dora-openarm-kinematics/.editorconfig",
+      "bytes": 713,
+      "sha256": "f8b9b6d97a57bbd4dbabdb340d5cd07adf8cdfb08180d77ae0088611637d245f",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "nodes/dora-openarm-kinematics/.gitignore",
+      "bytes": 639,
+      "sha256": "508b5457fcce408324e26b955d61b55cf6c99424ba145eace56ebeb066d40b60",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "nodes/dora-openarm-kinematics/.pre-commit-config.yaml",
+      "bytes": 847,
+      "sha256": "10bf1369ea52253ec02861ef680bad82b92fdae9585afcadd40370e2ff7004cb",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "nodes/dora-openarm-kinematics/CODE_OF_CONDUCT.md",
+      "bytes": 5484,
+      "sha256": "e900efb61d49d1a40550bafd0682ec38d8b322691aa1f54661e43bf6d317fa88",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "nodes/dora-openarm-kinematics/LICENSE",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "nodes/dora-openarm-kinematics/pyproject.toml",
+      "bytes": 1692,
+      "sha256": "72bf3d50b32b92a81b1f238ce74c06ed551525d5bec548515ae7479ccc874be5",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "nodes/dora-openarm-kinematics/README.md",
+      "bytes": 7894,
+      "sha256": "4606969371e985c0f77ffc98bbb7c79434b72630967f7c526ef4c560621d78c9",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "nodes/dora-openarm-kinematics/example/dataflow-dummy-fk.yaml",
+      "bytes": 2285,
+      "sha256": "a0c6c4128c8b13b60f461bd8bbfc2c969ea71af1573c2360af9634f9c13409ae",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "nodes/dora-openarm-kinematics/example/dataflow-dummy-ik.yaml",
+      "bytes": 2528,
+      "sha256": "308d69904bcdf77018d29a1d87d26a9dc0e14db1a937ee993286767f33eeb5b1",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "nodes/dora-openarm-kinematics/src/dora_openarm_kinematics/fk.py",
+      "bytes": 4297,
+      "sha256": "369822766713925563fa1e337f7f11802cff8f4572d29def4e6edefa4e5907e2",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "nodes/dora-openarm-kinematics/src/dora_openarm_kinematics/ik.py",
+      "bytes": 6114,
+      "sha256": "1d7303c32437f2bfbdde834aae3da69a6bfb1e817a7daea178f2c47b6d0c2d4e",
+      "source_mtime_ns": 1791464478000000000
+    },
+    {
+      "path": "nodes/dora-openarm-kinematics/src/dora_openarm_kinematics/__init__.py",
+      "bytes": 999,
+      "sha256": "606a10473ae583943f9c48617f6895db830e8bf3acb50caa6811766e30967eaf",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "nodes/dora-openarm-smoother/pyproject.toml",
+      "bytes": 304,
+      "sha256": "ef70ce16fcaedc09a661b24edd212a5eb39a3864e7965073c7811ef4aad5d6c4",
+      "source_mtime_ns": 1791466694000000000
+    },
+    {
+      "path": "nodes/dora-openarm-smoother/src/dora_openarm_smoother/main.py",
+      "bytes": 20475,
+      "sha256": "e601b1969cee591152f2c82f08c947d7c74409235f35b517730277b4a3f34b4f",
+      "source_mtime_ns": 1791898176000000000
+    },
+    {
+      "path": "nodes/dora-openarm-smoother/src/dora_openarm_smoother/__init__.py",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "source_mtime_ns": 1791466688000000000
+    },
+    {
+      "path": "lib/openarm_driver/.editorconfig",
+      "bytes": 713,
+      "sha256": "f8b9b6d97a57bbd4dbabdb340d5cd07adf8cdfb08180d77ae0088611637d245f",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_driver/.gitignore",
+      "bytes": 653,
+      "sha256": "c0c62b4ccec2cf5faf92d2549c9ef2079b9f2bb9045408fedc45fca87a697ac8",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_driver/.pre-commit-config.yaml",
+      "bytes": 847,
+      "sha256": "10bf1369ea52253ec02861ef680bad82b92fdae9585afcadd40370e2ff7004cb",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_driver/CODE_OF_CONDUCT.md",
+      "bytes": 5484,
+      "sha256": "e900efb61d49d1a40550bafd0682ec38d8b322691aa1f54661e43bf6d317fa88",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_driver/CONTRIBUTING.md",
+      "bytes": 676,
+      "sha256": "e414c1b2c8c948b1c5d4a038722c12bba6ccde0663f20d39758f957e279c104f",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_driver/LICENSE.txt",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_driver/pyproject.toml",
+      "bytes": 1577,
+      "sha256": "28dae29220c8f520b9cd458a2ceb173ba2aa79a8bb42a373210407b71cc7a8a4",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_driver/README.md",
+      "bytes": 5473,
+      "sha256": "a2501a00e141202c72bad9df5d9e8eb3e4ba79087e29a24ea1f4a78c2b737e70",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_driver/samples/health_check.py",
+      "bytes": 5580,
+      "sha256": "f4844e2be80596c2aa0e3d380b3ddbefab8f2ca4fe367aecb7696e2306623257",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_driver/src/openarm_driver/base_safety.py",
+      "bytes": 7039,
+      "sha256": "0a93128f7bc862170fc5e78d92b4a3a1d517c37ef97396778c000f2a7cfdec98",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_driver/src/openarm_driver/config.py",
+      "bytes": 5353,
+      "sha256": "4fa061efd34ce76d0b2b57e6af1a815676e2ef86710727577d455e9c3d7bd116",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_driver/src/openarm_driver/driver.py",
+      "bytes": 24874,
+      "sha256": "d6f572a00115a600160fd925c1e5e214614e200fd1d9a345a561be4f6f602561",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_driver/src/openarm_driver/safety.py",
+      "bytes": 6180,
+      "sha256": "13a368956cbecedb9fc996b98ecc7aa6d9b0569053e14acfffa2f231e502faa1",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_driver/src/openarm_driver/__init__.py",
+      "bytes": 1338,
+      "sha256": "d2dce84e862e20b4443735e2804796d4f011e77c31afab4970e081cc46cdc0e7",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_driver/src/openarm_driver/configs/openarm_cell.yaml",
+      "bytes": 3361,
+      "sha256": "0a0007603197f39a5778a6e82558a4d352fec4b29769027def4ac59190e60de5",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_driver/src/openarm_driver/configs/openarm_cell_higher_pd.yaml",
+      "bytes": 3365,
+      "sha256": "251b8abc9e77dd7a156f274ba7b6e1b015c5c740c427e03577b0abe27a9ceb67",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_driver/src/openarm_driver/configs/openarm_cell_higher_pd_zero_offset.yaml",
+      "bytes": 3330,
+      "sha256": "cb3d8e08e2c5693b02d5dbeeb67f49c5eb1b85bf914f0eed40d7d529b7d21b95",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_driver/src/openarm_driver/configs/openarm_pedestal.yaml",
+      "bytes": 3312,
+      "sha256": "fb3b8c702407efb8935154cc9d56cdd2c1355f4334658053db5e7f17b0964422",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_driver/tests/test_base_safety.py",
+      "bytes": 3446,
+      "sha256": "07d8310e679c2a1fe0253dd9b734bef1ce700d3a1f660d38f1f8bdbf2d533605",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_driver/tests/test_config.py",
+      "bytes": 4867,
+      "sha256": "0f12d5dec3a0ab2867d17b7c1f94fbfc84545a604eee6cf31f7d62b54fc05042",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_driver/tests/test_driver.py",
+      "bytes": 26780,
+      "sha256": "26ace0565a60a59af1da131f4480c72eadfc9d67b979b3d0056e074e0684530a",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_control/.editorconfig",
+      "bytes": 713,
+      "sha256": "f8b9b6d97a57bbd4dbabdb340d5cd07adf8cdfb08180d77ae0088611637d245f",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_control/.gitignore",
+      "bytes": 906,
+      "sha256": "98e149c1bb6ceabb745f473c2f5331e4f90dc37b4079705f7b3d22248d65be84",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_control/.pre-commit-config.yaml",
+      "bytes": 847,
+      "sha256": "10bf1369ea52253ec02861ef680bad82b92fdae9585afcadd40370e2ff7004cb",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_control/CODE_OF_CONDUCT.md",
+      "bytes": 5484,
+      "sha256": "e900efb61d49d1a40550bafd0682ec38d8b322691aa1f54661e43bf6d317fa88",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_control/CONTRIBUTING.md",
+      "bytes": 680,
+      "sha256": "a46f9d612e425c9b8349471741aaf6df75641bbf6e714eae7c715e13438685cb",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_control/LICENSE.txt",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_control/pyproject.toml",
+      "bytes": 1525,
+      "sha256": "6f4d0a8bf4c2c7608c7f66125b31ce3b154c923627da30dd24e6510f0c216799",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_control/README.md",
+      "bytes": 5511,
+      "sha256": "ab60d1403c5aefd5a1dc36d06fe59c4dec153e3deff815534022cd0e0414ebba",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_control/src/openarm_control/config.py",
+      "bytes": 9555,
+      "sha256": "f7a0f4f9516cad32d003be7299cdc699e52acc8b11d9c87cd0c446b086470aca",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_control/src/openarm_control/ik_params.py",
+      "bytes": 11084,
+      "sha256": "6b0374fda29810d6de0c4e25039d3ad341e7b81dc99ab1e0724e9b2de98f40d0",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_control/src/openarm_control/kinematics.py",
+      "bytes": 15996,
+      "sha256": "d31f295c295abe07321c0c1c029c4ee4ba1a78e1554d0c61fce0e1df5585928b",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_control/src/openarm_control/__init__.py",
+      "bytes": 1114,
+      "sha256": "634f6485bf6fe0baa693bc809d22c36a79754606f264e042c1d2d7d9d8d3ae04",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_control/src/openarm_control/geometry/jacobian.py",
+      "bytes": 4171,
+      "sha256": "d75fd418208d0790b5dce3695c29bd52376e57f4177de0ca2a2caa50dae9200c",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_control/src/openarm_control/geometry/poses.py",
+      "bytes": 2778,
+      "sha256": "1cbb2256e7fc00619f9b1a3f3cbe1bd75f31604dafca2b0fc3949a5f2edc194a",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_control/src/openarm_control/geometry/__init__.py",
+      "bytes": 620,
+      "sha256": "f652049811d6c33b40ec22fda830faaa76399b7e0cbb168302ae2e91bcecdcce",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_control/src/openarm_control/qp/arm_joint_limit.py",
+      "bytes": 9417,
+      "sha256": "14cf7834e9889d6f0e6b9386d8ebe5e280a7e230c2a6090dfee6a611499f8e27",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_control/src/openarm_control/qp/bounded_frame_task.py",
+      "bytes": 8667,
+      "sha256": "76260bddee4c3839f1a64c9bf52e44ea0927f4bc2804d6fa07c3b3630ded994f",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_control/src/openarm_control/qp/kinetic_energy_task.py",
+      "bytes": 2496,
+      "sha256": "7b9f25e6d283912232d8370c1b25c2c2139c3d485c9c643f0e628ff10316ff2d",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_control/src/openarm_control/qp/nullspace_posture_task.py",
+      "bytes": 7888,
+      "sha256": "3b051277dcb7a0def4f910ef9a7f12cc93d5f08fb32f19ef6576bc77ce441d34",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_control/src/openarm_control/qp/singularity_approach_limit.py",
+      "bytes": 6881,
+      "sha256": "d1085349bdb31418f43ceaec994f029a059d9fff2538b65df629244523ec79e8",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_control/src/openarm_control/qp/__init__.py",
+      "bytes": 642,
+      "sha256": "524a0dbc84ae075965a8959b3442a43985def7ddce9ea34ac0995b61acc8d0ad",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_control/tests/test_geometry.py",
+      "bytes": 3017,
+      "sha256": "2593ab081300850349fbab707afc0ce36120fab5fc6b985512e93304e63ec66b",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_control/tests/test_ik_params.py",
+      "bytes": 5346,
+      "sha256": "46714cd43581e9fd891a7a9f63de68888e456aa725a18420d6c7eafc47416b58",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_control/tests/test_kinematics.py",
+      "bytes": 9536,
+      "sha256": "1dc3d73ac4d679ff18e40d95392101f190d86d1c1fc05be95f7dfc28568fff75",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_control/tests/test_qp_limits.py",
+      "bytes": 7752,
+      "sha256": "890093e72a1b60f0247a903bedad3b13b54d149b770ba9a28307a8fb9bf4cb82",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_control/tests/test_qp_tasks.py",
+      "bytes": 9768,
+      "sha256": "206dd77bd5cd43b2d774ccef886f2eb489b8b0e66e441eeb60291534eecc5195",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_control/tests/_support.py",
+      "bytes": 1878,
+      "sha256": "cb428991396f4b000c595fa2bc9be2d60776cdc37d55652625e0bee947aaa93e",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/.editorconfig",
+      "bytes": 713,
+      "sha256": "f8b9b6d97a57bbd4dbabdb340d5cd07adf8cdfb08180d77ae0088611637d245f",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/.gitignore",
+      "bytes": 698,
+      "sha256": "cc818338cb1eabe517a656a5de984273806cd20573cd71265b80ad98f086746a",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/.pre-commit-config.yaml",
+      "bytes": 946,
+      "sha256": "aecd613d8fabf2ed9dac5ea3e3423fc150b081979eba291750fd59c9dfd59b09",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/biome.jsonc",
+      "bytes": 643,
+      "sha256": "cc8eace83eb3e7e3c5628077d3486e221f6441ffb630fc427db1f67bc31c01a6",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/CODE_OF_CONDUCT.md",
+      "bytes": 5484,
+      "sha256": "e900efb61d49d1a40550bafd0682ec38d8b322691aa1f54661e43bf6d317fa88",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/CONTRIBUTING.md",
+      "bytes": 672,
+      "sha256": "c4619e0f4483de094353bd2e9aeea1ab0b3e437ca5365ba700d0d147b1df2a61",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/index.html",
+      "bytes": 3309,
+      "sha256": "094504c559222bfb698f86ec3ee217adeda6ca4cd6c1ce495ff50ccd89be53af",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/LICENSE",
+      "bytes": 11343,
+      "sha256": "66a512fea6d46110e34cd7d320573a276a0a5db6cd2508e4eaadabbe39eb5938",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/pyproject.toml",
+      "bytes": 1578,
+      "sha256": "ec579729c30c00641579dfb14dafcf45d0fa2e23fb5cec40551d28d9b53688f5",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/README.md",
+      "bytes": 2218,
+      "sha256": "3c0695c422bf1e0c9705382b249c3a5b26c80cc5a58346143c8691601ca71d7d",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/setup.py",
+      "bytes": 2007,
+      "sha256": "f56a3eaad63441471affd93c4c183f63c09f2a7f55960fbdee87e547f5801c01",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/src/openarm_mujoco/v2/joint_resolver.py",
+      "bytes": 7285,
+      "sha256": "52307e4f646ee577d826a4bce3081d88d4595f097d2eec5d5b605a5bf50bea75",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/src/openarm_mujoco/v2/launch.py",
+      "bytes": 4566,
+      "sha256": "1b041af5fd563fbf05634f06302e25118c0c0367f2497e11be4113ac68fe027c",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/src/openarm_mujoco/v2/__init__.py",
+      "bytes": 2980,
+      "sha256": "3e35a4b27963431996b592f46d73833176eb7a42c5dd8f7816da1c77e0c667dc",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/src/openarm_mujoco_v2/__init__.py",
+      "bytes": 712,
+      "sha256": "1d04c36966f52e57d0a2e2788422379407cdf1def78e33b11a718a3950700fd6",
+      "source_mtime_ns": 1789992520000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/openarm_bimanual.xml",
+      "bytes": 36954,
+      "sha256": "599810a7b66d6885d35582ec36506b39c41ca691102d3ad164d30ef308393355",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/scenes.json",
+      "bytes": 706,
+      "sha256": "633ed0bf8a42b23d1723e412e43ab9a5cd792ce6c146ad4025d64e7f5978884a",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/collision/base_link.stl",
+      "bytes": 20084,
+      "sha256": "795f96ece4db1f896ba2962314c6bda5a876eac2c3cb578b018b21985b57c158",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/collision/base_link_left.stl",
+      "bytes": 20084,
+      "sha256": "de4c55dbe43b495bb5fbb1ee4c8b271c44fcd234d244a294a0197c928533d406",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/collision/body_link0_symp.stl",
+      "bytes": 293284,
+      "sha256": "6c18bbf7e86b03e3faf802e61e8eb438b38dcbcf146d97cffe6e808c65e9a72a",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/collision/ee_base_link.stl",
+      "bytes": 22784,
+      "sha256": "b7e0bfdc8377cf12e793752f7b65ec97dcc3f6b65a5db6b70d1c605a65e12b23",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/collision/ee_base_link_left.stl",
+      "bytes": 22784,
+      "sha256": "9c59f1783b85c69c312d262677460d592a3fa56eb8cb57809dc1cad22e2b74ef",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/collision/finger_inner_part_00.stl",
+      "bytes": 59084,
+      "sha256": "32bd78820acf74834b1c218cf07b714b006963cdc35a2a75ea31e54d1daf0671",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/collision/finger_inner_part_00_left.stl",
+      "bytes": 59084,
+      "sha256": "c8f13b70d665196986bf7a8421d589c7c04b7abbf4fce60e01f54e41870951c8",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/collision/finger_inner_part_01.stl",
+      "bytes": 47084,
+      "sha256": "517d11a987273d7693382aaa4c84026a734950fdc4b52a7ca8989e8416fb80d1",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/collision/finger_inner_part_01_left.stl",
+      "bytes": 47084,
+      "sha256": "88904d7f5a20aef633e966a54ba9dcaeb8d44bd5ec8fb0561bf717c2125a33f4",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/collision/finger_inner_part_02.stl",
+      "bytes": 46684,
+      "sha256": "7c3c4ed509c682e07c5bf0945d271dd7792b6175ce2778f927c54de25a42120a",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/collision/finger_inner_part_02_left.stl",
+      "bytes": 46684,
+      "sha256": "45b8989b5401a86f1553c87c4facdc5f907d7d2c68403cca6cf3e3137c11baed",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/collision/finger_inner_part_03.stl",
+      "bytes": 148584,
+      "sha256": "dcbfef75fb9dc29b56e6a8873b0b537436fd4af5eb086b1d16bc747e511f53c6",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/collision/finger_inner_part_03_left.stl",
+      "bytes": 148584,
+      "sha256": "ba43c83673d7fdcea13639cee63c2cf9c23abda77497d61c4973aef9cde2ab94",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/collision/finger_outer_part_00.stl",
+      "bytes": 79284,
+      "sha256": "b6526e60a29686561ce9c9408aca810767cf3ff1cece9e1aaba6d5e752b6613c",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/collision/finger_outer_part_00_left.stl",
+      "bytes": 79284,
+      "sha256": "586fa8592414215fb18912bcfaf45c91fcb310fe6d1cb42dc5ec54295e2ec2c8",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/collision/finger_outer_part_01.stl",
+      "bytes": 55484,
+      "sha256": "b8028798ac2cac27634fa0a9808ed413449a5cfd6caa9becab423293f7b089ef",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/collision/finger_outer_part_01_left.stl",
+      "bytes": 55484,
+      "sha256": "fa02dfb7b3d966c6d90b9c2f8dae9238042c9ddc2135db3b63b468ed90601f1f",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/collision/finger_outer_part_02.stl",
+      "bytes": 53284,
+      "sha256": "b5997e97a1d9524fada8c5d375e8f3077f9a9249bbb792be4cbed303edb02588",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/collision/finger_outer_part_02_left.stl",
+      "bytes": 53284,
+      "sha256": "7df346d8cbc89f5f8d01fb636cdd8baa3fa1b827ae84eb66faf9e364c8f980c4",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/collision/finger_outer_part_03.stl",
+      "bytes": 154484,
+      "sha256": "330545b4932648afb504ff275d90fb066018a939091ad58b8041e1baf7fb12c4",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/collision/finger_outer_part_03_left.stl",
+      "bytes": 154484,
+      "sha256": "bcc3626b95fb9030b9b5919d7248208f69c49dd5f745f214fb647ce4788154f1",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/collision/link1.stl",
+      "bytes": 69684,
+      "sha256": "5fcc7bd6900fd115004f6d4553fae0602aa4b29d132b354728cca9510f701803",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/collision/link1_left.stl",
+      "bytes": 69684,
+      "sha256": "2edc0a14e885e8c632ee0d7897ac3571892f0e5dec1b6a15661ce7db9a0094c5",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/collision/link2.stl",
+      "bytes": 41584,
+      "sha256": "381f0c51a4d2bacb40a9782ecd9901877d5b32b9083329d39b741fc63a73a483",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/collision/link2_left.stl",
+      "bytes": 41584,
+      "sha256": "dd282c7c9b43721188b13f1585d597e9657c10fa3445d62c0246cdd67247a885",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/collision/link3.stl",
+      "bytes": 42584,
+      "sha256": "72ce0a23e5e65803c9a5d08d8bd915f5ccb4c5a285119183d461f73ab2f535b7",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/collision/link4.stl",
+      "bytes": 62484,
+      "sha256": "3eb42e669449020c05d5b17152fd22ea8d5737c831619d0f026cfeb2cf28e735",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/collision/link5_part_00.stl",
+      "bytes": 7584,
+      "sha256": "bf2eb3d231354403709ce31a5e009753610b925cc180fef5e7ccf9dcfe3ce456",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/collision/link5_part_00_left.stl",
+      "bytes": 7584,
+      "sha256": "ac71212225ea545d5e258f4de4de5fd76e2ae15bdc51736ef13e28d7f8363b0b",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/collision/link5_part_01.stl",
+      "bytes": 7584,
+      "sha256": "989ec91e242bb847c186a35c2fae7c3b4079cc03f20b6149f67444fd6d4f0334",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/collision/link5_part_01_left.stl",
+      "bytes": 7584,
+      "sha256": "224fb3e680786376d6fa7b35017ed6a34ba5adeb08437cfcda2ba332e3bdcafa",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/collision/link5_part_02.stl",
+      "bytes": 8484,
+      "sha256": "eaa0ded332c76f97bdf857e6e2e6a521011722d3db2ff169a96420f3126d5b1f",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/collision/link5_part_02_left.stl",
+      "bytes": 8484,
+      "sha256": "4fd2727a55a79ae16a7d5c5599523e3a1b064dc41e9a4e1eaf80828548b3a9c8",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/collision/link6.stl",
+      "bytes": 50684,
+      "sha256": "2f474d557a6f442922f1e4ffa4e78365c011c01f33207108da13b79e53e18f39",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/collision/link6_left.stl",
+      "bytes": 50684,
+      "sha256": "11f1387a176b2a0256cb8928daaaaa6458b1ce5fa461069acbd484d33eb973cf",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/arm/base_link_00.mtl",
+      "bytes": 236,
+      "sha256": "4188543f0c56428ee558b3637c62afeb1771359aca61fa7364683d1f81fd0327",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/arm/base_link_00.obj",
+      "bytes": 502881,
+      "sha256": "8121aefe063cb3524618f9a7831e9562ab9b0dca61600a6a843aed85989e4cba",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/arm/base_link_01.mtl",
+      "bytes": 236,
+      "sha256": "fa9b54d4a136fe362081302b8425d8b4fa2cf8f745cc244e013fb9f7cdb48388",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/arm/base_link_01.obj",
+      "bytes": 29003,
+      "sha256": "4d66f436adbbe66c3c9eb9753ea084cae8254cace1fb559a7b20a2bba28ee39a",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/arm/link1_00.mtl",
+      "bytes": 236,
+      "sha256": "4188543f0c56428ee558b3637c62afeb1771359aca61fa7364683d1f81fd0327",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/arm/link1_00.obj",
+      "bytes": 605384,
+      "sha256": "88634d86cab2e96cac501a2f4737be32ebae33d2a3e209847f76fe06d1a2fa6f",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/arm/link1_01.mtl",
+      "bytes": 236,
+      "sha256": "fa9b54d4a136fe362081302b8425d8b4fa2cf8f745cc244e013fb9f7cdb48388",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/arm/link1_01.obj",
+      "bytes": 39918,
+      "sha256": "0087c74c99d1e73fa58d64a48fc868ab428300af7d6ecde2fb2561c6cf45fb84",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/arm/link1_02.mtl",
+      "bytes": 237,
+      "sha256": "56c07d42834a0aff45be124dc6a5be47b4427fba8622b9fceb3a6e8583c1e8da",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/arm/link1_02.obj",
+      "bytes": 38198,
+      "sha256": "5237cd1aaff673944a25cef65ea4aa3ab9fe43e7f4b1e1c749d6fc126ce961e8",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/arm/link2_00.mtl",
+      "bytes": 236,
+      "sha256": "4188543f0c56428ee558b3637c62afeb1771359aca61fa7364683d1f81fd0327",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/arm/link2_00.obj",
+      "bytes": 269410,
+      "sha256": "0e0acc486fb35c6676580b28ccf214faef71d0026b85c95586f3ed9dde7e3d06",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/arm/link2_01.mtl",
+      "bytes": 237,
+      "sha256": "56c07d42834a0aff45be124dc6a5be47b4427fba8622b9fceb3a6e8583c1e8da",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/arm/link2_01.obj",
+      "bytes": 69114,
+      "sha256": "65fad2b72b8143c7bec0a46cf1ca338829f446b526130c756233cb0700c3ad5b",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/arm/link2_02.mtl",
+      "bytes": 236,
+      "sha256": "fa9b54d4a136fe362081302b8425d8b4fa2cf8f745cc244e013fb9f7cdb48388",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/arm/link2_02.obj",
+      "bytes": 41782,
+      "sha256": "de76944dc0aa4845457c76d2d3eb66e5baa6ff9fb5e26fac81215a157de9be79",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/arm/link3_00.mtl",
+      "bytes": 236,
+      "sha256": "4188543f0c56428ee558b3637c62afeb1771359aca61fa7364683d1f81fd0327",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/arm/link3_00.obj",
+      "bytes": 756953,
+      "sha256": "ea98a309b5ff1aef90dd1d6457b9fecd445f98590117308a37c60969fcfcef0c",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/arm/link3_01.mtl",
+      "bytes": 237,
+      "sha256": "56c07d42834a0aff45be124dc6a5be47b4427fba8622b9fceb3a6e8583c1e8da",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/arm/link3_01.obj",
+      "bytes": 139216,
+      "sha256": "36e02051a0d7aaa06ff23b78982bbbdd25182b4fc6160f92c7eee2d8822183c2",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/arm/link3_02.mtl",
+      "bytes": 236,
+      "sha256": "fa9b54d4a136fe362081302b8425d8b4fa2cf8f745cc244e013fb9f7cdb48388",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/arm/link3_02.obj",
+      "bytes": 56534,
+      "sha256": "276a291d4174cf14b8b6edfa1f71ff838de2312ab15953809cd13ad0055f0bd2",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/arm/link4_00.mtl",
+      "bytes": 236,
+      "sha256": "4188543f0c56428ee558b3637c62afeb1771359aca61fa7364683d1f81fd0327",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/arm/link4_00.obj",
+      "bytes": 725868,
+      "sha256": "0b04d3be1bbabdcab89c44ecce0959fb8105e3e8044a2aed598ccea1d0bda43c",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/arm/link4_01.mtl",
+      "bytes": 236,
+      "sha256": "fa9b54d4a136fe362081302b8425d8b4fa2cf8f745cc244e013fb9f7cdb48388",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/arm/link4_01.obj",
+      "bytes": 49708,
+      "sha256": "7d2b126121a794aea3e23ff669871873f70d4d02b4c7b1b99708030ae8a43bc4",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/arm/link4_02.mtl",
+      "bytes": 237,
+      "sha256": "56c07d42834a0aff45be124dc6a5be47b4427fba8622b9fceb3a6e8583c1e8da",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/arm/link4_02.obj",
+      "bytes": 86858,
+      "sha256": "3f34012ceef299dd09fe9e2f347e02b61005af22e66d7d99587931c835484950",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/arm/link5_00.mtl",
+      "bytes": 236,
+      "sha256": "4188543f0c56428ee558b3637c62afeb1771359aca61fa7364683d1f81fd0327",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/arm/link5_00.obj",
+      "bytes": 773870,
+      "sha256": "15f53aa7e9ca5fe5e31c379970a901c8e56f1c9eb82e31b743e76e5e36d3e9e6",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/arm/link5_01.mtl",
+      "bytes": 236,
+      "sha256": "fa9b54d4a136fe362081302b8425d8b4fa2cf8f745cc244e013fb9f7cdb48388",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/arm/link5_01.obj",
+      "bytes": 51021,
+      "sha256": "f3300ca1f51f10f9fc949b6ab821bf69e3a43d0ba88048c3ad2051016c05ca0e",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/arm/link5_02.mtl",
+      "bytes": 237,
+      "sha256": "56c07d42834a0aff45be124dc6a5be47b4427fba8622b9fceb3a6e8583c1e8da",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/arm/link5_02.obj",
+      "bytes": 131838,
+      "sha256": "ae3d53f2a9b7d715d36dfe16905257eea590d0025cf3834e67f7f628cb3874bd",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/arm/link6_00.mtl",
+      "bytes": 236,
+      "sha256": "4188543f0c56428ee558b3637c62afeb1771359aca61fa7364683d1f81fd0327",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/arm/link6_00.obj",
+      "bytes": 212499,
+      "sha256": "9cde8f6bf6593122030cfcd2744060d41bb6cc249af6ec2320e6deba1ddb2582",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/arm/link6_01.mtl",
+      "bytes": 237,
+      "sha256": "56c07d42834a0aff45be124dc6a5be47b4427fba8622b9fceb3a6e8583c1e8da",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/arm/link6_01.obj",
+      "bytes": 89971,
+      "sha256": "642a33b2b4440013efe8ed831af43ef560ca7d122fefe0cca42831ee59bac06c",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/arm/link6_02.mtl",
+      "bytes": 236,
+      "sha256": "fa9b54d4a136fe362081302b8425d8b4fa2cf8f745cc244e013fb9f7cdb48388",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/arm/link6_02.obj",
+      "bytes": 91699,
+      "sha256": "2d475e274c767b2b41772f331234e74e8fb68fff3fdbfe15cd0720e4667aeb9a",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/body/body_link0.stl",
+      "bytes": 7955034,
+      "sha256": "7ab0afa9a26bebbf5c6149894c41d96622caa649555ae7c5f0f2548f86148d91",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/body/body_link0_5.obj",
+      "bytes": 2363667,
+      "sha256": "af61bd9a223c2eade53074cd4ee4c7dc8a87bee8ca6555eb9fd470e81aefa2f0",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/cell/cell.obj",
+      "bytes": 228801,
+      "sha256": "607e1109ada00d3a536cc7cbe27b939f7b57d6b4e69747bfe23bb45216e24782",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/cell/cover.obj",
+      "bytes": 2485197,
+      "sha256": "a3cf8faf153b13326e0a67d0d8ae8966ed8598593deb5fde028563ab8bfbe148",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/cell/sheet.obj",
+      "bytes": 25683,
+      "sha256": "e7a12b4b5cac629424578286e9331896365ab695be722ba03b7d245f1551dcfd",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/gripper/ee_base_link_00.mtl",
+      "bytes": 236,
+      "sha256": "4188543f0c56428ee558b3637c62afeb1771359aca61fa7364683d1f81fd0327",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/gripper/ee_base_link_00.obj",
+      "bytes": 1532399,
+      "sha256": "9bc93f69d2e693e62c5ba602158ec5a515841e6764f3fc8deea526cf0cf9d9cc",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/gripper/ee_base_link_01.mtl",
+      "bytes": 237,
+      "sha256": "56c07d42834a0aff45be124dc6a5be47b4427fba8622b9fceb3a6e8583c1e8da",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/gripper/ee_base_link_01.obj",
+      "bytes": 35026,
+      "sha256": "eb7c8ba2ac387dd4a68689c519d1cc4fba832931fb0c1de7fee1ae0684613ef2",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/gripper/ee_base_link_02.mtl",
+      "bytes": 236,
+      "sha256": "fa9b54d4a136fe362081302b8425d8b4fa2cf8f745cc244e013fb9f7cdb48388",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/gripper/ee_base_link_02.obj",
+      "bytes": 249126,
+      "sha256": "aa5d1948f08d764d0f585ca93041d6732112c9ec2e6278fa3a9d780abbd91bb6",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/gripper/finger_inner_00.mtl",
+      "bytes": 236,
+      "sha256": "4188543f0c56428ee558b3637c62afeb1771359aca61fa7364683d1f81fd0327",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/gripper/finger_inner_00.obj",
+      "bytes": 121982,
+      "sha256": "af021d37d61971417bc9f57f051d855d61859cd304a2e5a6a12fd05c85dca60b",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/gripper/finger_inner_01.mtl",
+      "bytes": 236,
+      "sha256": "4188543f0c56428ee558b3637c62afeb1771359aca61fa7364683d1f81fd0327",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/gripper/finger_inner_01.obj",
+      "bytes": 171483,
+      "sha256": "dd6f997d77ca86956cc3798614e877a4efa3bab8e112ead74c5c8381621d546b",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/gripper/finger_inner_02.mtl",
+      "bytes": 236,
+      "sha256": "fa9b54d4a136fe362081302b8425d8b4fa2cf8f745cc244e013fb9f7cdb48388",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/gripper/finger_inner_02.obj",
+      "bytes": 64498,
+      "sha256": "95fad3566bcc110e3c27c19d599b4f2de950dab830270b076480e7dc9c70b64b",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/gripper/finger_outer_00.mtl",
+      "bytes": 236,
+      "sha256": "4188543f0c56428ee558b3637c62afeb1771359aca61fa7364683d1f81fd0327",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/gripper/finger_outer_00.obj",
+      "bytes": 121778,
+      "sha256": "ec237af8498effa0e4c6310a1248d16185473fb5cb82b2f360952ac48b5e285f",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/gripper/finger_outer_01.mtl",
+      "bytes": 236,
+      "sha256": "4188543f0c56428ee558b3637c62afeb1771359aca61fa7364683d1f81fd0327",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/gripper/finger_outer_01.obj",
+      "bytes": 172956,
+      "sha256": "6fbb535869ec80738eaea0c9cf08d0094375645651b7be618e668ae0fbb0355b",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/gripper/finger_outer_02.mtl",
+      "bytes": 236,
+      "sha256": "fa9b54d4a136fe362081302b8425d8b4fa2cf8f745cc244e013fb9f7cdb48388",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/assets/visual/gripper/finger_outer_02.obj",
+      "bytes": 69311,
+      "sha256": "66a6ce28f644d795d2b687713a2d12178451490054286539a24819471e3905fd",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/cell/articulated_cell_scene.xml",
+      "bytes": 6064,
+      "sha256": "3ed65fff809aef2c1406d5d69378386ce3ab051c5bc82ec73982528a7dc95889",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/cell/bottle_cell_scene.xml",
+      "bytes": 3919,
+      "sha256": "39d9c70ec0cefc88e76108bf4c34565e5e936a0b6cbfe977cf221bc08832668b",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/cell/cell.xml",
+      "bytes": 5385,
+      "sha256": "fe54a6fb0fddd5a55996f6bb3fc97703d94c30df2499a0b313a876c1c088a93e",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/cell/demo.xml",
+      "bytes": 1986,
+      "sha256": "f6887c69a952b5c43ac82b2aaa3b322d48e5f6d45f7f2a6d32b5f98e1311eb61",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/cell/move_puck_cell_scene.xml",
+      "bytes": 2238,
+      "sha256": "f0f563827c2f80aa8973769fdf7ef729f855f53c03e10083642687392ea121c4",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/cell/peg_socket_cell_scene.xml",
+      "bytes": 3805,
+      "sha256": "b41189d72bb213d985b27166aa1c5f8d0a7b3040c1c2d8cf4f793e4e4b35651a",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/cell/tool_cell_scene.xml",
+      "bytes": 2718,
+      "sha256": "dfcbd569b617ae01989b83d6ca2bbd7c0e01664809e6e3598ee639852110b51a",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/cell/valve_cell_scene.xml",
+      "bytes": 2876,
+      "sha256": "b9faf8d6773ed660a60548db40bc0ce3a77bc46e8193d48eb18427e4b3f18302",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/pedestal/articulated_scene.xml",
+      "bytes": 7474,
+      "sha256": "61d1f992c4b37fe01846e8b6bb511fe76ceb6180bd53c6d89a9604207aca7c2d",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/pedestal/balance_scene.xml",
+      "bytes": 6108,
+      "sha256": "c46816d23b66930ade3e908dd1344f54ca8d4e68ae81960d047b0111d728a305",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/pedestal/bottle_scene.xml",
+      "bytes": 5645,
+      "sha256": "99af878a5d918839b0b4004fd3f6844c7f231da334890baa905a7a2d077b0403",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/pedestal/catch_scene.xml",
+      "bytes": 4825,
+      "sha256": "704aba755e2e964385167de851d4641d12d01f80fdd8ea50106e14fa4a46c104",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/pedestal/move_puck_scene.xml",
+      "bytes": 3849,
+      "sha256": "0cb5d59e9d1ab3c6943b9d8fba1ba5f6ad9700727a84e415d35073b0af54dfca",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/pedestal/openarm_pedestal.xml",
+      "bytes": 2231,
+      "sha256": "885a2771f619250854f1ff1c76d12884b661ea6684e9282cfabb4de8acdbf44a",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/pedestal/pedestal.xml",
+      "bytes": 1881,
+      "sha256": "49e9dfdf0bfec4f818955a4c39e91deb6b2ab2326b13f48421c1c9cd2f12dadb",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/pedestal/peg_socket_scene.xml",
+      "bytes": 5453,
+      "sha256": "02bd35cb249bb32d55ef3008b6565982824116581278290c3b506bd284803dad",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/pedestal/throw_multi_scene.xml",
+      "bytes": 9067,
+      "sha256": "756c12911c32ecbd5fb64d35a63bb98b1e934a41de3cbe2f4de0f274575370b2",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/pedestal/throw_scene.xml",
+      "bytes": 4710,
+      "sha256": "3fe84af557504a06eccc888f6fd89466677de2e98cff1b7a8de64eecfc14359c",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/pedestal/tool_scene.xml",
+      "bytes": 4269,
+      "sha256": "a49a050ca0662ad01189cd1585eeed2bd694c39522b919ba08b456850447df84",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "lib/openarm_mujoco/v2/pedestal/valve_scene.xml",
+      "bytes": 4370,
+      "sha256": "a6c188655a3f1eedd94548f011ff6be4b363f9fff885c0a9dccd86502a89021b",
+      "source_mtime_ns": 1789992522000000000
+    },
+    {
+      "path": "LICENSE",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "source_mtime_ns": 1789992482000000000
+    },
+    {
+      "path": "README.md",
+      "bytes": 6854,
+      "sha256": "8f4a1f39f4f3cd98d43f6ec2523c7f0dcf3f43dfe69e483c79892e363df792c4",
+      "source_mtime_ns": 1789992482000000000
+    },
+    {
+      "path": "pyproject.toml",
+      "bytes": 2387,
+      "sha256": "e150b6e4e6da290ff7f57538be3a995a3ad3a241e8afe90c72ce40c3182615d2",
+      "source_mtime_ns": 1789992482000000000
+    },
+    {
+      "path": "uv.lock",
+      "bytes": 157125,
+      "sha256": "490630398ecc8e7209b129d865e3c13b7bde9c1b48f8416f25c56da78b19c1ad",
+      "source_mtime_ns": 1789992482000000000
+    },
+    {
+      "path": ".gitmodules",
+      "bytes": 2494,
+      "sha256": "f5d82ffccfe1b4b2d468c1076ad3de6da0398e89c84874af21eecc03567c4ef2",
+      "source_mtime_ns": 1789992482000000000
+    },
+    {
+      "path": "dataflow-keyboard-real-smooth.yaml",
+      "bytes": 2441,
+      "sha256": "9aa0a1113f79a0b5ed791f02cb9e229cf3071649c191fa7f2bbf3a6424010bbe",
+      "source_mtime_ns": 1791809284000000000
+    }
+  ]
+}
