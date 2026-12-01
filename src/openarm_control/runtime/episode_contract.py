@@ -12,6 +12,12 @@ def validate_episode(contract):
     if contract==CONTRACT:return
     keys={'schema','maximum_policy_s','maximum_requests','maximum_total_s','maximum_gripper_excursion_rad',
           'intent_mode','finish_behavior','no_object_contact','automatic_retry','task_configuration_sha256'}
+    if 'action_source' in contract:
+        keys.add('action_source')
+        from openarm_control.sensing.active_keyboard_profile import prepared_action_source
+        source=contract['action_source']
+        task=dict(gripper_mode=contract['intent_mode'],finish_behavior=contract['finish_behavior'])
+        if source!=prepared_action_source(source['profile'],task):raise ValueError('Unbound keyboard episode source')
     if set(contract)!=keys or contract['schema']!='pi05_task_episode_v1':raise ValueError('Unknown episode configuration')
     from openarm_control.runtime.task_configuration import validate_task
     validate_task(dict(schema='pi05_task_configuration_v1',name='episode',prompt='bound task',

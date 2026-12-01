@@ -1,0 +1,28 @@
+"""Reviewed archive byte identities for disabled diagnostic reuse, 2026-11-11."""
+LEGACY_SHA256 = {'baseline.py': 'fb1f49fc9e18e523c21489ff4160e4d270e2545d86443860b797835fe1c5fb6c',
+ 'buffer_binding.py': 'da7f8f9104df72e0f0dc5b6385c4a36a98ad43a885856d0ca6782d004b17b99f',
+ 'can_preflight.py': 'f9346b9a3d4ffd767b8d340362815ac46c3703c4b3d903a1019dd2f3504cb951',
+ 'encode_only.py': '874c60744340e701077e183190054776f9eda3777d73a1f380064b80e93c62ca',
+ 'execution_journal.py': '5aeb4699616c9b78d5e3ef11c19554368c7f7a0926a87244dbbcd557929a8c78',
+ 'execution_records.py': '8845741b55ba9fa04efd518aba449eec3c63902ca37ce75fb4e1025e574841ea',
+ 'feedback_receive.py': 'aab205207d59dc4350b04f755c3d43833c4da5962606aaff681b573e0db1bac6',
+ 'ingress.py': '3b37f3a347c31f780de287069487ed0e8cf3a33c712504f187ab31a1b81ed8a0',
+ 'native_can.py': '612aa613de5f34c3d59fb683fa88637b080cf4bbe7eda85ead52db999b48d993',
+ 'native_watchdog.py': '613d2313cc391d514f732ae1ae12029b9492d0a0eb08092a9cad0ba318157eec',
+ 'observations.py': '3209e7560e66028e610dd351923d3ffb245587fdcbc5bc8d7036ce36f4f757c6',
+ 'persistent_gripper.py': '0ef44d5d05bf5f8c3df8b79c3d8e66be90b8c38903eeebd07d836862d31b744a',
+ 'policy_limits.py': '02172e538eb4fc70dfaafab9553f2c827b7452143ad35032d636f180e076a3a3',
+ 'readonly_publisher.py': '14f2c7a06542d85e916be7ea31d448e51a51132379a77a5c4d62be2c632bbeb4',
+ 'runtime_fake.py': '0a0e5159df54c3ba3fee9c0feb2bf43bc7822154edf69012359e19af40544c29',
+ 'runtime_services.py': '9ba22f54f4cf6c724995f42cceb7be92c9f8e78d05f8f9881cec056e312313b5'}
+
+CAMERA_SHA256 = {'pi_left_adapter_20261019/adapter.py': 'ea575eeed46646f2c9e7214ba7b0e63448bff9b5c58810f5217aa78b06b297c5',
+ 'pi_left_libero_contract_20261020/axisangle_compat.py': 'eadcf7185bb9056b405726c66df9d65b4351e0c993ae2b63093a84e1c20a5233',
+ 'pi_left_libero_contract_20261020/gripper_fullstroke.json': 'b3d2a3b0efe42d11c49f0265668d0cac047268785fbca9a0a5fde80d20538b5e',
+ 'pi_left_libero_contract_20261020/gripper_mapping.py': '7e79bcbe523816822bb863f92926750fa4e2824e027ede960887b211edf059b9',
+ 'pi_left_libero_contract_20261020/registered_calibration.py': '7ec0b653fadb014f12c67293d6c93b8d976ed1b3ecc21c696273ef38ccee6a14',
+ 'pi_left_libero_contract_20261020/task_tool_gripper_calibration.json': '0436efdbe101eddf38f5e808d707344e4907072e3f9d7494e12c2db4e3777095',
+ 'ros2_flow_20261019/camera_capture.py': 'ae1d3bf1bbbee1e25a1d4240cfa7a87f22838aaeeb72e3bde473b0d288fce1cf',
+ 'ros2_multicam_20261019/camera_io.py': '96c086080eadd6940f7344aaf57cc2110499be533a690df5367d0a11d22af8d4',
+ 'ros2_multicam_20261019/camera_profiles.json': 'aed32456d44c1555a1cbd30ee9cb608514f587ca12fa507ff5846e65d39a43cc',
+ 'ros2_multicam_20261019/probe_video.py': 'ce7ccda6e7bd3156fc5d59b816105220680cac74aa89e4f1c9699862e12dff6b'}

@@ -28,7 +28,7 @@ def quadratic(q,v,a):return np.c_[q,v,.5*np.asarray(a)]
 
 
 class ScopedNativeProvider:
-    def __init__(self,modules,model,registration,scope,session,*,event_factory=None,geometry_governor=None):
+    def __init__(self,modules,model,registration,scope,session,*,event_factory=None,geometry_governor=None,episode_contract=None,source_identity=None):
         cfg=replace(profile(1.),speed_rad_s=tuple(scope.speed),acceleration_rad_s2=tuple(scope.acceleration),
             cumulative_rad=tuple(scope.value['reference_envelope_rad']))
         if scope.value['schema']=='pi05_robot_task_scope_v1':cfg=replace(cfg,reference_lead_rad=None)
@@ -44,6 +44,8 @@ class ScopedNativeProvider:
         self.policy_after_ns=0;self.stage_return=None
         self.renewal_enabled=False
         self.geometry_governor=geometry_governor
+        self.keyboard_profile_sha256=(episode_contract or {}).get('action_source',{}).get('profile_sha256')
+        self.source_identity=source_identity
     def require_policy_after(self,now):
         self.policy_after_ns=now
     def initial_or_current_reference(self,now):
@@ -71,6 +73,8 @@ class ScopedNativeProvider:
         event=self.event_factory(now,state) if self.event_factory is not None else self.pending
         event=event or dict(kind='hold',tick_ns=now,session=self.session,hardware_control=False,execution_eligible=False)
         self.pending=None
+        from openarm_control.sensing.active_keyboard_profile import validate_keyboard_event
+        validate_keyboard_event(event,state,self.keyboard_profile_sha256,self.source_identity)
         if event['tick_ns']!=now or event.get('session')!=self.session:raise ValueError('Scoped source tick/session mismatch')
         if event['kind']=='action_shadow' and (state.get('generation',0)<1 or event.get('generation')!=state['generation']):
             raise ValueError('Readonly/stale policy generation cannot enter active owner')

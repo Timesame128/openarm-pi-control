@@ -1,0 +1,49 @@
+{
+  "source_root": "C:\\Users\\Timesame\\Desktop\\Projects_extracted\\Projects\\OpenArmVisionGrasping\\06_data_collection\\dora-openarm-data-collection",
+  "retrieved_date": "2026-11-10",
+  "components": [
+    {
+      "source_file": "nodes/dora-openarm-keyboard/src/dora_openarm_keyboard/main.py",
+      "source_sha256": "6e1cb8e1e26980a2462bb875c06e06c25f73e3cb9aacb6095a7894a75a8e65e8",
+      "symbol": "CARTESIAN_KEY_MAP",
+      "start_line": 29,
+      "end_line": 40,
+      "extracted_sha256": "27e26002e05f30c92803af0d4e6ef5032061bf336aac349850046d72ad945e92"
+    },
+    {
+      "source_file": "nodes/dora-openarm-keyboard/src/dora_openarm_keyboard/main.py",
+      "source_sha256": "6e1cb8e1e26980a2462bb875c06e06c25f73e3cb9aacb6095a7894a75a8e65e8",
+      "symbol": "_extract_list",
+      "start_line": 136,
+      "end_line": 222,
+      "extracted_sha256": "b4f10fe79bf3a05ed55df78f83172b356b62e1ae6a6c7de782752bc5b021dc5b"
+    },
+    {
+      "source_file": "nodes/dora-openarm-keyboard/src/dora_openarm_keyboard/main.py",
+      "source_sha256": "6e1cb8e1e26980a2462bb875c06e06c25f73e3cb9aacb6095a7894a75a8e65e8",
+      "symbol": "extract_qpos",
+      "start_line": 243,
+      "end_line": 260,
+      "extracted_sha256": "85dd03ff32b377ae4445ef2790cc84937f4dfe436d345f9af195b609450e8ade"
+    },
+    {
+      "source_file": "nodes/dora-openarm-dataset-recorder/src/dora_openarm_dataset_recorder/main.py",
+      "source_sha256": "6035172f71729b9ebfa71443be3dd270149a728c8dc7ad4626a776b79e4bad9a",
+      "symbol": "Episode",
+      "start_line": 34,
+      "end_line": 53,
+      "extracted_sha256": "03455e0713a64c0da6b232d6e9538a38136fd510fe873d69b9801d1cf6494abc"
+    },
+    {
+      "source_file": "nodes/dora-openarm-data-collection-ui/src/dora_openarm_data_collection_ui/main.py",
+      "source_sha256": "3b6cd970dc409303d06b28e3f8aa6983c9d03e576f9126322ab9a519c6f4996e",
+      "symbol": "State",
+      "start_line": 58,
+      "end_line": 68,
+      "extracted_sha256": "462a13c6f58d6d996b9aacb0b2de9574e199d02fb1379b30dcd08ae724818731"
+    }
+  ],
+  "destination": "src/openarm_control/compat/dora_collection.py",
+  "destination_sha256": "0fab131ea484cafc96cb7dd59f7d8fde37a40483805203c5e2c980dcd0f5c594",
+  "hardware_runtime_copied": false
+}

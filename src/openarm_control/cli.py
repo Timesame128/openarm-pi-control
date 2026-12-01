@@ -20,6 +20,7 @@ def main():
     for name in ('p1-review', 'pose-state', 'output', 'task'):
         prepare.add_argument('--'+name, type=Path, required=True)
     prepare.add_argument('--scene-context', type=Path)
+    prepare.add_argument('--keyboard-profile', type=Path, help='Bind explicit local keyboard profile instead of the default policy source')
     run = commands.add_parser('run-task-runtime', help='Run one prepared task with its explicit authorization')
     for name in ('preparation', 'output', 'authorization'):
         run.add_argument('--'+name, type=Path, required=True)
@@ -27,6 +28,29 @@ def main():
     run.add_argument('--record-main-video', action='store_true', default=True)
     save = commands.add_parser('save-videos', help='Preserve the latest video in a separate directory')
     save.add_argument('--output', type=Path, required=True)
+    pack = commands.add_parser('pack-episode', help='Archive declared teacher commands and saved observations; no devices')
+    for name in ('observations', 'actions', 'output'):
+        pack.add_argument('--'+name, type=Path, required=True)
+    pack.add_argument('--episode-id', required=True)
+    pack.add_argument('--task', required=True)
+    pack.add_argument('--outcome', choices=('success', 'failure', 'aborted', 'unknown'), default='unknown')
+    check_episode = commands.add_parser('verify-episode', help='Verify an offline demonstration archive')
+    check_episode.add_argument('--episode', type=Path, required=True)
+    replay = commands.add_parser('replay-episode', help='Render a read-only dual-camera HTML viewer, not robot playback')
+    replay.add_argument('--episode', type=Path, required=True)
+    replay.add_argument('--output', type=Path, required=True)
+    replay.add_argument('--max-frames', type=int, default=200)
+    keyboard = commands.add_parser('replay-keyboard', help='Replay saved keyboard events into an offline episode; no live controls')
+    for name in ('observations', 'events', 'samples', 'profile', 'output'):
+        keyboard.add_argument('--'+name, type=Path, required=True)
+    keyboard.add_argument('--episode-id', required=True)
+    keyboard.add_argument('--task', required=True)
+    keyboard.add_argument('--outcome', choices=('success', 'failure', 'aborted', 'unknown'), default='unknown')
+    dora_replay = commands.add_parser('replay-dora-collection', help='Replay saved Dora-compatible collection commands; no devices')
+    for name in ('observations', 'events', 'profile', 'output'):
+        dora_replay.add_argument('--'+name, type=Path, required=True)
+    dora_replay.add_argument('--episode-id', required=True)
+    dora_replay.add_argument('--task', required=True)
     for command in (baseline, query, prepare, run):
         command.add_argument('--manifest', type=Path, default=CONFIG_ROOT/'baseline_manifest.json')
     args = parser.parse_args()
@@ -34,6 +58,28 @@ def main():
         from openarm_control.recording.video_recording import save_latest_videos
         print(json.dumps(save_latest_videos(args.output), ensure_ascii=False))
         return 0
+    if args.command in ('pack-episode', 'verify-episode', 'replay-episode', 'replay-keyboard', 'replay-dora-collection'):
+        from openarm_control.recording.demonstrations import pack_episode, validate_episode, render_replay
+        try:
+            if args.command == 'replay-dora-collection':
+                from openarm_control.sensing.dora_collection import replay_dora_collection
+                result = replay_dora_collection(args.observations, args.events, args.profile,
+                    args.output, episode_id=args.episode_id, task=args.task)
+            elif args.command == 'replay-keyboard':
+                from openarm_control.sensing.keyboard_teacher import replay_keyboard_events
+                result = replay_keyboard_events(args.observations, args.events, args.samples, args.profile,
+                    args.output, episode_id=args.episode_id, task=args.task, outcome=args.outcome)
+            elif args.command == 'pack-episode':
+                result = pack_episode(args.observations, args.actions, args.output,
+                    episode_id=args.episode_id, task=args.task, outcome=args.outcome)
+            elif args.command == 'verify-episode':
+                result = validate_episode(args.episode)
+            else:
+                result = render_replay(args.episode, args.output, max_frames=args.max_frames)
+        except Exception as exc:
+            result = dict(passed=False, error=repr(exc), hardware_access=False)
+        print(json.dumps(result, indent=2, ensure_ascii=False))
+        return 0 if result['passed'] else 2
     for name in ('OPENBLAS_NUM_THREADS', 'OMP_NUM_THREADS', 'MKL_NUM_THREADS'):
         os.environ[name] = '1'
     try:
@@ -42,7 +88,7 @@ def main():
         if result['passed'] and args.command == 'prepare-task-runtime':
             from openarm_control.runtime.active_runtime import prepare_active_runtime
             result = prepare_active_runtime(args.manifest, args.p1_review, args.pose_state, args.output,
-                task_configuration=args.task, scene_context=args.scene_context)
+                task_configuration=args.task, scene_context=args.scene_context, keyboard_profile=args.keyboard_profile)
         elif result['passed'] and args.command == 'preflight-can-readonly':
             from openarm_control.hardware.can_preflight import preflight_can_readonly
             result = preflight_can_readonly(manifest=args.manifest, output=args.output, duration_s=args.duration_s)

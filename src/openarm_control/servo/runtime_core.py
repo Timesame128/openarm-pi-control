@@ -3,6 +3,7 @@ import numpy as np
 
 from openarm_control.servo.encode_only import EncodeOnlyOwner
 from openarm_control.runtime.task_configuration import ARM_ARRIVAL_TOLERANCE_RAD
+from openarm_control.sensing.active_keyboard_profile import KEYBOARD_HOLD_REASONS, validate_keyboard_event
 
 
 class FaultHoldJaw:
@@ -25,12 +26,14 @@ class FaultHoldJaw:
 
 
 class RuntimeActuationCore(EncodeOnlyOwner):
-    def __init__(self,modules,model,row,dynamics,*,runtime_scope=None,model_guard=None,episode_contract=None):
+    def __init__(self,modules,model,row,dynamics,*,runtime_scope=None,model_guard=None,episode_contract=None,source_identity=None):
         self.runtime_scope=runtime_scope;self.model_guard=model_guard
         if runtime_scope is not None:
             if model_guard is None:raise ValueError('Scoped runtime requires the model guard')
             modules=dict(modules,plan=runtime_scope.bind_plan(modules['plan']))
         self.episode_contract=episode_contract
+        self.source_identity=source_identity
+        self.keyboard_profile_sha256=(episode_contract or {}).get('action_source',{}).get('profile_sha256')
         if episode_contract is not None:
             if runtime_scope is None:raise ValueError('Episode requires a scoped runtime')
             from openarm_control.runtime.episode_contract import bind_episode
@@ -66,7 +69,9 @@ class RuntimeActuationCore(EncodeOnlyOwner):
         event=sample.get('buffer_event',{})
         self.local_hold_context=bool(not self.analytic_stage_context and sample['source_kind']=='hold' and row['feedback'].get('phase')=='RUNNING'
             and (sample.get('arm_suppression_reason')=='supported_grasp_arm_hold'
-                 or event.get('kind')=='hold' and event.get('reason') in ('no_unused_prediction','source_cannot_cover_original_forward_window')))
+                 or event.get('kind')=='hold' and (event.get('reason') in ('no_unused_prediction','source_cannot_cover_original_forward_window')
+                    or self.is_robot_task() and (self.episode_contract or {}).get('intent_mode')=='hold_current'
+                    and self.keyboard_profile_sha256 is not None and event.get('source_kind')=='keyboard' and event.get('reason') in KEYBOARD_HOLD_REASONS)))
         result=super().encode(sample,row)
         self.last_jaw_nominal_nm=float(result['packets'][7]['nominal_nm'])
         self.last_jaw_kp=float(result['packets'][7]['decoded_kp'])
@@ -123,6 +128,11 @@ class RuntimeActuationCore(EncodeOnlyOwner):
         if self.runtime_scope is None:return None
         if sample.get('session')!=self.session:raise ValueError('Foreign scoped reference session')
         if sample.get('scope_sha256')!=self.runtime_scope.sha256:raise ValueError('Unbound scoped reference')
+        event=sample.get('buffer_event')
+        if event is not None:
+            validate_keyboard_event(event,row['feedback'],self.keyboard_profile_sha256,self.source_identity)
+        elif self.keyboard_profile_sha256 is not None and sample['source_kind']=='action_shadow':
+            raise ValueError('Keyboard action lacks prepared source identity')
         if sample['source_kind']=='action_shadow':
             generation=row['feedback'].get('generation')
             if type(generation) is not int or generation<1 or sample.get('observation_generation')!=generation:

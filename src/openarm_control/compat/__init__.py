@@ -1,0 +1,1 @@
+"""Isolated, attributed compatibility definitions."""
