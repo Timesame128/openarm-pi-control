@@ -1,0 +1,64 @@
+{
+  "package": "openpi-client",
+  "version": "0.1.0",
+  "site_archive": "pi_checkpoint_bridge_20261019/openpi-client.tar.gz",
+  "archive_sha256": "d799b05e0f0d22986917da4b90dbf72a9c4903af53a094fcab4feec8c360e757",
+  "files": [
+    {
+      "path": "src/openpi_client/runtime/subscriber.py",
+      "sha256": "039f7c856bcf6bc2b748c3813e4109c9d7da079c3bc574b5eff77d07b6bdee08"
+    },
+    {
+      "path": "src/openpi_client/image_tools_test.py",
+      "sha256": "29d5fdfdf2bc5943febe4a94b05adc585e7fff57fbacf01b8fa67946be92fd12"
+    },
+    {
+      "path": "src/openpi_client/image_tools.py",
+      "sha256": "2b806f7366bfeddb4ec7a56c8672bab3bf7cdcd2c1134513eaeeeb343dff9302"
+    },
+    {
+      "path": "src/openpi_client/msgpack_numpy_test.py",
+      "sha256": "3388251d6b1b966428d27a07504667862b26c6929d5bc27a516363a96f57d130"
+    },
+    {
+      "path": "src/openpi_client/action_chunk_broker.py",
+      "sha256": "3e4ef21ed695da0258b38c4257f2123a91a43b233115f81433b33c49a97ff942"
+    },
+    {
+      "path": "src/openpi_client/__init__.py",
+      "sha256": "41362a5ea4931c546433d4c48290c5707bf02dbbea1c3aafa9f43d1225e47003"
+    },
+    {
+      "path": "src/openpi_client/runtime/agents/policy_agent.py",
+      "sha256": "547644fc647360bd914d936dc2a99948913e4b0547354126752fe6a79ed6d5fa"
+    },
+    {
+      "path": "src/openpi_client/websocket_client_policy.py",
+      "sha256": "57007dbb0b51613b7703f5015dccd6aa8ece627f8516d5434a676814cd392c7a"
+    },
+    {
+      "path": "src/openpi_client/runtime/environment.py",
+      "sha256": "90a904edab736b420a1e1490709cdf9ba757947486fcdd0eeedbb12610034a8a"
+    },
+    {
+      "path": "src/openpi_client/runtime/runtime.py",
+      "sha256": "c8605793c3dd53e6aed204ffa3b0f1701b09fc522771cb33503ff9cab270e33a"
+    },
+    {
+      "path": "src/openpi_client/base_policy.py",
+      "sha256": "dad08485c9c55b69d270e65ea06459521fd28548fbec392d3163b7bc29623868"
+    },
+    {
+      "path": "src/openpi_client/runtime/agent.py",
+      "sha256": "e40d592c076f1953772e12e22eba20022f1b8ad7113ee95b2c4056ea7b96dccf"
+    },
+    {
+      "path": "pyproject.toml",
+      "sha256": "e8d2b9b85452005ced843ff8ceba23322a46429fb383450b044fa8d90809fba8"
+    },
+    {
+      "path": "src/openpi_client/msgpack_numpy.py",
+      "sha256": "f046dfc7358f5921bd3b7a5368eeac24b16f5a79567ab48a443719b219e03baf"
+    }
+  ]
+}
