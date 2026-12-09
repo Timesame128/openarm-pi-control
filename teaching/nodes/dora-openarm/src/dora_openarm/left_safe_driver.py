@@ -16,8 +16,7 @@ from openarm_driver.driver import SingleArmDriver
 
 from .left_reply_audit import NativeReplyAudit, SafetyFault, UnsentCommandExpired
 
-CAN1_LOCK = Path("/home/timesame/openarm_reproduce_20261017/"
-                 "left_arm_commissioning/can1-control.lock")
+CAN1_LOCK = Path("/home/timesame/openarm-pi-control/runtime/state/can1-control.lock")
 MOTOR_TYPES = ["DM8009", "DM8009", "DM4340", "DM4340",
                "DM4310", "DM4310", "DM4310", "DM4310"]
 # Rated gearbox output torque in OpenArm's motor specifications.
@@ -101,22 +100,25 @@ class SupportPlan:
         motor_caps = np.array([oa.Motor.get_limit_param(getattr(oa.MotorType, t)).tMax
                                for t in MOTOR_TYPES])
         if np.any(caps < 0) or np.any(caps > motor_caps):
-            raise SafetyFault("Support torque limits exceed native motor envelope")
+            raise SafetyFault("Support torque limits exceed native motor envelope", code="torque",
+                              joints=(np.flatnonzero((caps < 0) | (caps > motor_caps)) + 1).tolist())
         for axis, (requested, motor_type) in enumerate(zip(caps, MOTOR_TYPES), start=1):
             rated = RATED_TORQUE_NM[motor_type]
             if requested > rated:
-                raise SafetyFault(f"J{axis} request limit {requested:g} Nm exceeds {motor_type} rating {rated:g} Nm")
+                raise SafetyFault(f"J{axis} request limit {requested:g} Nm exceeds {motor_type} rating {rated:g} Nm",
+                                  code="torque", joint=axis)
         limit = self.gripper_feedback_limit_nm
         if limit is not None and (not isinstance(limit, (int, float)) or isinstance(limit, bool)
                                   or not 0 < limit <= motor_caps[7]):
-            raise SafetyFault("Invalid gripper torque feedback limit in support plan")
+            raise SafetyFault("Invalid gripper torque feedback limit in support plan", code="invalid_parameter", joint=8)
         contact = self.gripper_contact_torque_nm
         if contact is not None and (not isinstance(contact, (int, float)) or isinstance(contact, bool)
                                     or limit is None or not 0 < contact < limit):
-            raise SafetyFault("Gripper contact threshold must be below its feedback limit")
+            raise SafetyFault("Gripper contact threshold must be below its feedback limit", code="invalid_parameter", joint=8)
         for torques in (self.seed_torques, self.hold_torques):
             if np.any(np.abs(torques) > caps):
-                raise SafetyFault("Support torque exceeds reviewed plan")
+                raise SafetyFault("Support torque exceeds reviewed plan", code="torque",
+                                  joints=(np.flatnonzero(np.abs(torques) > caps) + 1).tolist())
 
 
 class NativeLeftDriver(SingleArmDriver):
@@ -168,7 +170,8 @@ class NativeLeftDriver(SingleArmDriver):
                 before = self.audit.collect("state", probe.refresh_all)
                 self.audit.check_age(before)
                 if tuple(v.error_code for v in before.values) != (0,) * 8:
-                    raise SafetyFault("All eight axes must be disabled before J8 mode setup")
+                    raise SafetyFault("All eight axes must be disabled before J8 mode setup", code="motor_fault",
+                                      joints=tuple(i for i, v in enumerate(before.values, 1) if v.error_code != 0))
                 del probe
             super().__init__("left_arm", config, can_interface="can1",
                              openarm_factory=openarm_factory, initialize_feedback=False)
@@ -195,20 +198,24 @@ class NativeLeftDriver(SingleArmDriver):
                 or np.any(limits[:, 1] > NATIVE_LIMITS[:, 1])
                 or np.any(limits[:, 0] >= limits[:, 1])
                 or offsets.shape != (8,) or not np.all(np.isfinite(offsets))):
-            raise SafetyFault("Invalid or widened native limits / offsets")
+            raise SafetyFault("Invalid or widened native limits / offsets", code="calibration")
         if config.get_start_config()["moves"] or config.get_stop_config()["moves"]:
             raise SafetyFault("Fixed start/stop trajectories must be empty")
 
     def _check_bus(self):
         self.openarm.recv_all(0)
         if not self.openarm.is_link_running():
-            raise SafetyFault("can1 carrier is down")
+            raise SafetyFault("can1 carrier is down", code="connection")
         bus = self.openarm.get_bus_status()
         for name in ("bus_off", "error_passive", "error_warning", "ack_error",
                      "tx_overflow", "rx_overflow", "tx_timeout", "restarted",
                      "write_net_down", "write_no_buffer", "write_other"):
             if getattr(bus, name).count:
-                raise SafetyFault(f"Native CAN fault: {name}")
+                code = {"bus_off": "connection", "write_net_down": "connection",
+                        "ack_error": "transmission", "tx_overflow": "transmission",
+                        "write_no_buffer": "transmission", "write_other": "transmission",
+                        "tx_timeout": "can_timeout"}.get(name, "can")
+                raise SafetyFault(f"Native CAN fault: {name}", code=code)
 
     def _read_modes(self):
         self.openarm.set_callback_mode_all(oa.CallbackMode.PARAM)
@@ -218,7 +225,9 @@ class NativeLeftDriver(SingleArmDriver):
         finally:
             self.openarm.set_callback_mode_all(oa.CallbackMode.STATE)
         if tuple(self.mode_sample.values) != self.expected_modes:
-            raise SafetyFault(f"Expected RID10 modes {self.expected_modes}, received {self.mode_sample.values}")
+            raise SafetyFault(f"Expected RID10 modes {self.expected_modes}, received {self.mode_sample.values}",
+                              code="mode", joints=tuple(i for i, (actual, expected) in
+                                  enumerate(zip(self.mode_sample.values, self.expected_modes), 1) if actual != expected))
 
     def _read_motor_states(self):
         self.sample = self.audit.collect("state", self.openarm.refresh_all)
@@ -228,7 +237,9 @@ class NativeLeftDriver(SingleArmDriver):
         if codes != [expected] * 8:
             raise SafetyFault(
                 f"Fresh eight-axis enabled/disabled status mismatch during {self.phase}: "
-                f"expected {expected}, received {codes} (J1-J7, gripper)")
+                f"expected {expected}, received {codes} (J1-J7, gripper)",
+                code="disabled" if expected == 1 and all(c in (0, 1) for c in codes) else "motor_fault",
+                joints=tuple(i for i, c in enumerate(codes, 1) if c != expected))
         return values
 
     def set_latest_state(self, timeout_us=300):
@@ -241,7 +252,11 @@ class NativeLeftDriver(SingleArmDriver):
         if (not np.all(np.isfinite([q, v, tau]))
                 or np.any(q < limits[:, 0]) or np.any(q > limits[:, 1])
                 or np.any(np.abs(v) > MAX_MEASURED_SPEED)):
-            raise SafetyFault("Feedback outside native position/velocity envelope")
+            bad_position = ~np.isfinite(q) | (q < limits[:, 0]) | (q > limits[:, 1])
+            bad_velocity = ~np.isfinite(v) | (np.abs(v) > MAX_MEASURED_SPEED)
+            code = "position" if bad_position.any() else "velocity" if bad_velocity.any() else "torque"
+            raise SafetyFault("Feedback outside native position/velocity envelope", code=code,
+                              joints=(np.flatnonzero(bad_position | bad_velocity | ~np.isfinite(tau)) + 1).tolist())
         self.latest_state = {
             "qpos": q, "qvel": v, "qtorque": tau,
             "tmos": np.array([x.t_mos for x in values]),
@@ -250,10 +265,11 @@ class NativeLeftDriver(SingleArmDriver):
         self._check_bus()
         self.audit.check_age(self.sample)
         if self.start_qpos is not None and abs(q[7] - self.start_qpos[7]) > RETURN_TOLERANCE:
-            raise SafetyFault("Captured gripper opening changed")
+            raise SafetyFault("Captured gripper opening changed", code="position", joint=8)
         if self.last_command is not None and np.any(
                 np.abs(q[:7] - self.last_command[:7]) > MAX_TRACKING_ERROR):
-            raise SafetyFault("Measured arm no longer follows the bounded target")
+            raise SafetyFault("Measured arm no longer follows the bounded target", code="position",
+                              joints=(np.flatnonzero(np.abs(q[:7] - self.last_command[:7]) > MAX_TRACKING_ERROR) + 1).tolist())
 
     def fetch_state(self, refresh=True):
         """Always gate reads on genuine fresh responses, even for refresh=False."""
@@ -306,7 +322,9 @@ class NativeLeftDriver(SingleArmDriver):
             self._dispatch(self.start_qpos)  # disabled current-pose preload
             self.audit.check_age(self.mode_sample)
             if np.max(np.abs(self.latest_state["qpos"] - self.start_qpos)) > RETURN_TOLERANCE:
-                raise SafetyFault("Pose changed between capture and enable")
+                raise SafetyFault("Pose changed between capture and enable", code="position",
+                                  joints=(np.flatnonzero(np.abs(self.latest_state["qpos"] - self.start_qpos)
+                                                         > RETURN_TOLERANCE) + 1).tolist())
             self.enable_attempted = True  # exceptions here have uncertain physical outcome
             self._expected_enabled = True
             self.phase = "enabling"
@@ -337,24 +355,27 @@ class NativeLeftDriver(SingleArmDriver):
     def _validate_target(self, position, elapsed):
         q = np.asarray(position, dtype=float)
         if q.shape != (8,) or not np.all(np.isfinite(q)):
-            raise SafetyFault("Target must contain eight finite positions")
+            raise SafetyFault("Target must contain eight finite positions", code="invalid_parameter")
         limits = self.config.get_joint_limits("left_arm")
         if np.any(q < limits[:, 0]) or np.any(q > limits[:, 1]):
-            raise SafetyFault("Target exceeds native absolute limits")
+            raise SafetyFault("Target exceeds native absolute limits", code="position",
+                              joints=(np.flatnonzero((q < limits[:, 0]) | (q > limits[:, 1])) + 1).tolist())
         if abs(q[7] - self.start_qpos[7]) > 1e-6:
-            raise SafetyFault("Gripper command differs from captured opening")
+            raise SafetyFault("Gripper command differs from captured opening", code="position", joint=8)
         if np.any(np.abs(q[:7] - self.start_qpos[:7]) > MAX_EXCURSION):
-            raise SafetyFault("Target exceeds 0.05 rad captured-pose envelope")
+            raise SafetyFault("Target exceeds 0.05 rad captured-pose envelope", code="position",
+                              joints=(np.flatnonzero(np.abs(q[:7] - self.start_qpos[:7]) > MAX_EXCURSION) + 1).tolist())
         max_step = min(MAX_STEP, MAX_SPEED * min(max(elapsed, 0), .04))
         if np.any(np.abs(q[:7] - self.last_command[:7]) > max_step + 1e-8):
-            raise SafetyFault("Target exceeds joint increment / speed bound")
+            raise SafetyFault("Target exceeds joint increment / speed bound", code="velocity",
+                              joints=(np.flatnonzero(np.abs(q[:7] - self.last_command[:7]) > max_step + 1e-8) + 1).tolist())
         return q
 
     drop_expired_commands = False
 
     def _check_active_heartbeat(self):
         if time.monotonic() - self.command_watchdog_at > .2:
-            raise SafetyFault("Active command heartbeat missing for 200 ms")
+            raise SafetyFault("Active command heartbeat missing for 200 ms", code="timeout")
 
     def send_position(self, position, *, start_epoch=None, command_seq=None,
                       command_time_ns=None, sample_time_ns=None):
@@ -390,7 +411,9 @@ class NativeLeftDriver(SingleArmDriver):
                     or sample_time_ns > command_time_ns):
                 raise SafetyFault(f"Invalid command/observation timing at seq {command_seq}: "
                                   f"command_age_ns={command_age_ns}, observation_age_ns={observation_age_ns}, "
-                                  f"observation_after_command={sample_time_ns > command_time_ns}")
+                                  f"observation_after_command={sample_time_ns > command_time_ns}",
+                                  code="timeout" if command_age_ns > 100_000_000 or observation_age_ns > 200_000_000
+                                  else "invalid_parameter")
             q = self._validate_target(position, time.monotonic() - self.last_command_time_s)
             self.set_latest_state()
             # Both deadlines still refer to the smoother's original timestamps.
@@ -467,7 +490,7 @@ class NativeLeftDriver(SingleArmDriver):
             target = self.last_command.copy()
             if self.phase == "returning":
                 if time.monotonic() >= self.return_deadline:
-                    raise SafetyFault("Captured-pose return deadline exceeded")
+                    raise SafetyFault("Captured-pose return deadline exceeded", code="timeout")
                 dt = min(max(time.monotonic() - self.last_command_time_s, 0.), .04)
                 delta = min(MAX_STEP, MAX_SPEED * dt)
                 target[:7] += np.clip(self.start_qpos[:7] - target[:7], -delta, delta)

@@ -14,6 +14,12 @@ import time
 class SafetyFault(RuntimeError):
     """A latched safety prerequisite or feedback failure."""
 
+    def __init__(self, *args, code=None, joint=None, joints=()):
+        super().__init__(*args)
+        self.code = code
+        self.joints = tuple(joints) if joint is None else tuple(dict.fromkeys((joint, *joints)))
+        self.joint = self.joints[0] if self.joints else None
+
 
 class UnsentCommandExpired(Exception):
     """Only the producer command expired, before any part of its packet was sent."""
@@ -86,25 +92,26 @@ class NativeReplyAudit:
         except BlockingIOError:
             return None
         if flags & (socket.MSG_TRUNC | socket.MSG_CTRUNC):
-            raise SafetyFault("Truncated CAN frame or kernel timestamp")
+            raise SafetyFault("Truncated CAN frame or kernel timestamp", code="can")
         stamp = None
         for level, kind, data in ancillary:
             if level == socket.SOL_SOCKET and kind == self.SO_TIMESTAMPNS:
                 if len(data) != struct.calcsize("@ll"):
-                    raise SafetyFault("Unsupported kernel timespec representation")
+                    raise SafetyFault("Unsupported kernel timespec representation", code="can")
                 seconds, ns = struct.unpack("@ll", data)
                 if not 0 <= ns < 1_000_000_000:
-                    raise SafetyFault("Invalid kernel timestamp")
+                    raise SafetyFault("Invalid kernel timestamp", code="can")
                 stamp = seconds * 1_000_000_000 + ns
         if stamp is None:
-            raise SafetyFault("Missing kernel reception timestamp")
+            raise SafetyFault("Missing kernel reception timestamp", code="can")
         if len(raw) != 72:
-            raise SafetyFault("Expected native CAN-FD frame, not classical CAN")
+            raise SafetyFault("Expected native CAN-FD frame, not classical CAN", code="can")
         can_id, length, _fd_flags, _r0, _r1 = struct.unpack_from("=IBBBB", raw)
         if can_id & 0xE0000000:
-            raise SafetyFault("CAN error, extended ID, or remote frame")
+            raise SafetyFault("CAN error, extended ID, or remote frame", code="can")
         if not 0x11 <= can_id <= 0x18 or length != 8:
-            raise SafetyFault("Unexpected response ID or payload length")
+            raise SafetyFault("Unexpected response ID or payload length", code="can",
+                              joint=can_id - 0x10 if 0x11 <= can_id <= 0x18 else None)
         return can_id - 0x11, bytes(raw[8:16]), stamp
 
     def _decode(self, axis, data, kind):
@@ -113,20 +120,22 @@ class NativeReplyAudit:
         param_header = int.from_bytes(data[:2], "little") == axis + 1 and data[2] in (0x33, 0x55)
         if kind == "mode":
             if not param_header or data[2] != 0x33 or data[3] != 10:
-                raise SafetyFault("Not the requested axis RID10 read reply")
+                raise SafetyFault("Not the requested axis RID10 read reply", code="can", joint=axis + 1)
             result = self.sdk.CanPacketDecoder.parse_motor_param_data(list(data))
             if not result.valid or result.rid != 10 or result.value != self.expected_modes[axis]:
-                raise SafetyFault(f"J{axis+1} RID10 mode {result.value}, expected {self.expected_modes[axis]}")
+                raise SafetyFault(f"J{axis+1} RID10 mode {result.value}, expected {self.expected_modes[axis]}",
+                                  code="mode" if result.valid and result.rid == 10 else "can", joint=axis + 1)
             return int(result.value)
         if param_header:
-            raise SafetyFault("Ambiguous PARAM bytes rejected in STATE window")
+            raise SafetyFault("Ambiguous PARAM bytes rejected in STATE window", code="can", joint=axis + 1)
         if data[0] & 0x0F != axis + 1:
-            raise SafetyFault("STATE motor ID mismatch")
+            raise SafetyFault("STATE motor ID mismatch", code="motor_id", joint=axis + 1)
         result = self.sdk.CanPacketDecoder.parse_motor_state_data(
             self.motors[axis], list(data))
         error_code = data[0] >> 4
         if not result.valid or error_code not in (0, 1):
-            raise SafetyFault("Invalid state or motor fault status")
+            raise SafetyFault("Invalid state or motor fault status",
+                              code="motor_fault" if error_code not in (0, 1) else "can", joint=axis + 1)
         return AxisState(result.position, result.velocity, result.torque,
                          result.t_mos, result.t_rotor, error_code)
 
@@ -136,7 +145,11 @@ class NativeReplyAudit:
                                  m.get_state_tmos(), m.get_state_trotor(), m.get_error_code())
                        for m in motors)
         if len(values) != 8 or any(v.error_code != 1 for v in values):
-            raise SafetyFault("Unexpected SDK motor count or enabled status during teaching")
+            bad = tuple(i for i, v in enumerate(values, 1) if v.error_code != 1) if len(values) == 8 else ()
+            code = "motor_id" if len(values) != 8 else (
+                "motor_fault" if any(v.error_code not in (0, 1) for v in values) else "disabled")
+            raise SafetyFault("Unexpected SDK motor count or enabled status during teaching",
+                              code=code, joints=bad)
         observed = list(previous.values)
         stamps = list(previous.receipt_ns)
         for _ in range(64):  # Match the SDK's bounded recv_all burst.
@@ -145,13 +158,13 @@ class NativeReplyAudit:
                 break
             axis, data, stamp = frame
             if stamp > self.clock_ns():
-                raise SafetyFault("Future kernel receipt during SDK read")
+                raise SafetyFault("Future kernel receipt during SDK read", code="can", joint=axis + 1)
             if stamp <= stamps[axis]:
                 continue
             observed[axis] = self._decode(axis, data, "state")
             stamps[axis] = stamp
             if observed[axis].error_code != 1:
-                raise SafetyFault(f"J{axis+1} disabled during teaching")
+                raise SafetyFault(f"J{axis+1} disabled during teaching", code="disabled", joint=axis + 1)
         if tuple(observed) != values or self.clock_ns() - min(stamps) > self.MAX_AGE_NS:
             return None  # Request fresh feedback for a stale or uncorroborated SDK cache.
         result = Sample(values, tuple(stamps))
@@ -188,12 +201,14 @@ class NativeReplyAudit:
                 else:
                     reason = "stale kernel receipt"
                 raise SafetyFault(f"{kind} axis {axis + 1}: {reason}, age_ns={age}, "
-                                  f"receipt_minus_request_ns={stamp - after_ns}")
+                                  f"receipt_minus_request_ns={stamp - after_ns}",
+                                  code="timeout" if read_ns >= after_ns and age >= 0 else "can", joint=axis + 1)
             if stamp <= after_ns:
                 # Earlier traffic may belong to another request kind. A motor
                 # fault status still matters even if this measurement is old.
                 if data[0] >> 4 not in (0, 1):
-                    raise SafetyFault(f"Pre-request motor fault status on axis {axis + 1}")
+                    raise SafetyFault(f"Pre-request motor fault status on axis {axis + 1}",
+                                      code="motor_fault", joint=axis + 1)
                 pre_request_count += 1
                 continue
             # init_gripper_motor writes RID10. Its ACK can arrive after the
@@ -210,13 +225,15 @@ class NativeReplyAudit:
                 sample = Sample(values, times)
                 self.check_age(sample)
                 return sample
-        raise SafetyFault(f"Missing fresh {kind} replies from axes "
-                          f"{[i + 1 for i in range(8) if i not in found]}, "
-                          f"pre-request frames discarded={pre_request_count}")
+        missing = [i + 1 for i in range(8) if i not in found]
+        raise SafetyFault(f"Missing fresh {kind} replies from axes {missing}, "
+                          f"pre-request frames discarded={pre_request_count}", code="timeout", joints=missing)
 
     def check_age(self, sample):
         """Recheck at the point of use, without refreshing any timestamp."""
         now = self.clock_ns()
         if len(sample.receipt_ns) != 8 or any(
                 not 0 <= now - stamp <= self.MAX_AGE_NS for stamp in sample.receipt_ns):
-            raise SafetyFault("Eight-axis feedback is older than 100 ms")
+            bad = tuple(i for i, stamp in enumerate(sample.receipt_ns, 1)
+                        if not 0 <= now - stamp <= self.MAX_AGE_NS) if len(sample.receipt_ns) == 8 else ()
+            raise SafetyFault("Eight-axis feedback is older than 100 ms", code="timeout", joints=bad)

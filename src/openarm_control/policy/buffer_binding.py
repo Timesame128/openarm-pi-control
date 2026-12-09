@@ -8,12 +8,14 @@ import sys
 
 
 def load_buffer(manifest_path=None):
+    explicit = manifest_path is not None
     manifest_path = Path(manifest_path or CONFIG_ROOT/'baseline_manifest.json')
     m = json.loads(manifest_path.read_text(encoding='utf-8'))
     relative = m['rolling_buffer_directory'] + '/rolling_shadow.py'
     expected = m['file_sha256'][relative]
-    candidates = [Path(m['robot_root'])/relative,
-                  VENDOR_ROOT/relative]
+    installed = Path(m['robot_root'])/relative
+    packaged = VENDOR_ROOT/relative
+    candidates = [installed, packaged] if explicit else [packaged, installed]
     source = next((p for p in candidates if p.is_file()), None)
     if source is None or hashlib.sha256(source.read_bytes()).hexdigest() != expected:
         raise ValueError('Frozen rolling buffer is missing or changed')

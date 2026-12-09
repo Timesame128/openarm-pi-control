@@ -10,9 +10,10 @@ import numpy as np
 
 from openarm_control.policy.active_policy import ActivePolicyPipeline
 from openarm_control.sensing.active_keyboard import ActiveKeyboardPipeline
-from openarm_control.sensing.active_keyboard_profile import prepared_action_source,validate_action_source
+from openarm_control.sensing.active_keyboard_profile import validate_action_source
 from openarm_control.policy.async_worker import AsyncWorker
 from openarm_control.runtime.episode_contract import CONTRACT,bind_episode
+from openarm_control.runtime.review_inputs import review_directory
 from openarm_control.sensing.observations import sha256
 from openarm_control.servo.runtime_core import RuntimeActuationCore
 from openarm_control.simulation.runtime_fake import FakeBus,FakeLeftDevice
@@ -38,6 +39,7 @@ PROGRAM_FILES = [
     'motion/__init__.py',
     'motion/cartesian_reference.py',
     'motion/control_clock.py',
+    'motion/field_model.py',
     'motion/geometry.py',
     'motion/reference.py',
     'motion/runtime_model_guard.py',
@@ -62,6 +64,7 @@ PROGRAM_FILES = [
     'runtime/__init__.py',
     'runtime/active_runtime.py',
     'runtime/bundle.py',
+    'runtime/review_inputs.py',
     'runtime/episode_contract.py',
     'runtime/grasp_task.py',
     'runtime/runtime_owner.py',
@@ -88,6 +91,7 @@ PROGRAM_FILES = [
     'simulation/runtime_references.py',
     'validation/__init__.py',
     'validation/baseline.py',
+    'validation/field_diagnostics.py',
 ]
 
 # Visual task description only. Operator distances remain environment notes;
@@ -101,14 +105,16 @@ PROMPT='Grasp the upright empty water bottle with the red cap and red body label
 
 
 def prepare_active_runtime(manifest,p1_review,pose_state,output,*,task_configuration=None,scene_context=None,keyboard_profile=None):
+    if keyboard_profile is not None:
+        raise ValueError('Keyboard teleoperation is retired. Use teaching/vr.sh.')
     output=Path(output);output.mkdir(parents=True,exist_ok=False)
     from openarm_control.runtime.bundle import load_scoped_bundle
     from openarm_control.motion.runtime_model_guard import RuntimeModelGuard
+    p1_review=review_directory(p1_review)
     bundle=load_scoped_bundle(manifest,p1_review);pose=json.loads(Path(pose_state).read_text())
     if not pose['passed'] or pose['control_frames_transmitted']!=0 or pose['final']['motor_status_codes']!=[0]*8:raise ValueError('Require a real disabled query-only pose binding')
     task=validate_task(json.loads(Path(task_configuration).read_text())) if task_configuration is not None else None
-    action_source=(prepared_action_source(json.loads(Path(keyboard_profile).read_text(encoding='utf-8')),task)
-                   if keyboard_profile is not None else dict(kind='policy'))
+    action_source=dict(kind='policy')
     if task is not None:bundle['registration']=task_policy_frame(task,bundle['registration'])
     scene_sha=bundle['scope'].value['scene_sha256']
     if scene_context is not None:
@@ -127,7 +133,6 @@ def prepare_active_runtime(manifest,p1_review,pose_state,output,*,task_configura
             point=np.asarray(point,float);bundle['g'].model.check_q(bundle['registration'].model_q(point))
             if np.any(point<scope.lower) or np.any(point>scope.upper):raise ValueError('Working pose outside registered task operating range')
     contract=CONTRACT if task is None else task_episode(task,bundle['modules']['plan']['gripper_execution'])
-    if action_source['kind']=='keyboard':contract=dict(contract,action_source=action_source)
     guard=RuntimeModelGuard(bundle['modules'],bundle['g'],bundle['dynamics'],scope,bundle['previous']['historical_support_residual']['maximum_abs_torque_residual_nm'])
     sample=dict(q=scope.start[:7],velocity=np.zeros(7),scope_sha256=scope.sha256)
     model=guard.review(sample,dict(feedback=pose['final']),scope.start)
@@ -263,6 +268,8 @@ def start_active_owner(owner, pipeline, *, keyboard):
 def run_active_runtime(*,preparation,output,authorization=None,endpoint='ws://127.0.0.1:18901',expected_kind=None,record_main_video=False):
     p,bundle=load_preparation(preparation);native=authorization is not None;contract=p['contract']
     action_source=validate_action_source(p);keyboard=action_source['kind']=='keyboard'
+    if native and keyboard:
+        raise ValueError('Keyboard teleoperation is retired. Use teaching/vr.sh.')
     if expected_kind is not None and p.get('execution_kind','commissioning')!=expected_kind:raise ValueError('Wrong execution configuration kind')
     output=Path(output);output.mkdir(parents=True,exist_ok=False);scope=bundle['scope'];modules=bundle['modules'];clock=RealClock()
     result=dict(schema='pi05_p1c_active_runtime_v1',passed=False,hardware_control=native,actual_can_frames=0,error=None,
@@ -308,12 +315,11 @@ def run_active_runtime(*,preparation,output,authorization=None,endpoint='ws://12
             return AsyncWorker(command,output/'pipeline/mock_worker.stderr.log')
         synthetic=dict(stream_factory=lambda:{'main':SyntheticCamera(),'left_wrist':SyntheticCamera()},encoder=lambda raw:np.r_[.123,np.zeros(7)],worker_factory=worker,synthetic=True)
     # Geometry is already bound by P1 inputs; use its exact URDF for state mapping.
-    geometry=Path(p['p1_review']).parents[2]/'pi_left_bottle_task_v2_20261027_cj31od5n/approach_preparation/scene/geometry/geometry.urdf'
+    geometry=modules['root']/'pi_left_bottle_task_v2_20261027_cj31od5n/approach_preparation/scene/geometry/geometry.urdf'
     requests_deferred=bool(p.get('task_configuration',{}).get('initial_arm_waypoints_raw'))
     if keyboard:
-        if not native:
-            synthetic=dict(stream_factory=lambda:{'main':SyntheticCamera(),'left_wrist':SyntheticCamera()},
-                encoder=lambda raw:np.r_[.123,np.zeros(7)],synthetic=True)
+        synthetic=dict(stream_factory=lambda:{'main':SyntheticCamera(),'left_wrist':SyntheticCamera()},
+            encoder=lambda raw:np.r_[.123,np.zeros(7)],synthetic=True)
         pipeline=ActiveKeyboardPipeline(modules=modules,owner=owner,geometry=geometry,output=output/'pipeline',
             prompt=p['prompt'],profile=action_source['profile'],task_configuration=p['task_configuration'],
             record_main_video=record_main_video,**synthetic)

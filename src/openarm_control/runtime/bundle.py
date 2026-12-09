@@ -1,12 +1,14 @@
 """Load the reviewed robot bundle; no verification suite runs on import."""
-import json
 from pathlib import Path
 import numpy as np
 from openarm_control.servo.encode_only import frozen_components
 from openarm_control.sensing.observations import sha256
 from openarm_control.motion.geometry import geometry_bundle
+from openarm_control.motion.field_model import verify_field_model
+from openarm_control.paths import REPO_ROOT, VENDOR_ROOT
 from openarm_control.motion.runtime_model_guard import RuntimeModelGuard
 from openarm_control.runtime.runtime_scope import RuntimeScope, proposed_scope, canonical
+from openarm_control.runtime.review_inputs import load_review_inputs
 
 
 class QuasistaticResponse:
@@ -44,13 +46,11 @@ class QuasistaticResponse:
         return self.q.copy()
 
 def load_scoped_bundle(manifest,p1_review):
-    p1_review=Path(p1_review);previous=json.loads((p1_review/'summary.json').read_text())
-    if not previous['checks_completed']:raise ValueError('P1 model review incomplete')
-    for path,digest in previous['inputs_sha256'].items():
-        if sha256(path)!=digest:raise ValueError('P1 input/asset drift: '+path)
-    modules=frozen_components(manifest);scene=Path(previous['recording']).parents[2]/'pi_left_bottle_task_v2_20261027_cj31od5n/approach_preparation/scene'
+    previous,seed=load_review_inputs(p1_review)
+    modules=frozen_components(manifest);scene=modules['root']/'pi_left_bottle_task_v2_20261027_cj31od5n/approach_preparation/scene'
+    if modules['root'].resolve()==VENDOR_ROOT:
+        verify_field_model(REPO_ROOT,modules['root'],scene)
     g,dynamics,registration,_=geometry_bundle(modules,scene)
-    seed=Path(previous['recording'])/'owner/readonly_events.jsonl'
     value=proposed_scope(modules,previous['initial_raw'],seed_sha256=sha256(seed),scene_sha256=canonical(previous['inputs_sha256']))
     scope=RuntimeScope(value,modules);g.model.check_q(scope.start[:7])
     guard=RuntimeModelGuard(modules,g,dynamics,scope,previous['historical_support_residual']['maximum_abs_torque_residual_nm'])

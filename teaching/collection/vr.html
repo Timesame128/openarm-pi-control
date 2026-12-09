@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OpenArm · PICO VR 示教</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#0e171b;color:#f2f7f6}
+body{max-width:760px;margin:8vh auto;padding:0 6vw}
+header{color:#7adbc7;letter-spacing:.14em;font-size:15px;font-weight:650}
+h1{font-size:clamp(32px,5vw,56px);margin:.4em 0}p{color:#bdcdd1;line-height:1.75;font-size:19px}
+button{margin-top:18px;border:0;padding:17px 32px;border-radius:14px;background:#7adbc7;color:#071b19;font:600 20px system-ui}
+button:disabled{opacity:.5}#state{color:#fbcb83}
+</style>
+<header>OPENARM　/　PICO</header>
+<h1 id="title"></h1>
+<p>面朝机械臂前方，在头显里对准正前方。先松开侧握键，再握住它移动和旋转手柄。握住时，食指扳机松开对应全开，扣到底对应全闭。松开侧握键保持当前开度，再握时按当前扳机量控制。臂速默认 10%，按右手 A 键切换 10% / 100%。</p>
+<p id="help"></p>
+<button id="enter" disabled>进入 VR</button>
+<p id="state" role="status">正在检查 WebXR…</p>
+<script>
+"use strict";
+const hand="__HAND__", preview=__PREVIEW__, button=document.querySelector("#enter");
+const state=document.querySelector("#state"), sides=hand==="both"?["left","right"]:[hand];
+const inputs=hand==="left"?["left","right"]:sides;
+const labels={left:"左",right:"右"}, which=sides.map(s=>labels[s]+"手 → "+labels[s]+"臂").join("　");
+document.querySelector("#title").textContent=which+" · "+(preview?"预览":"示教");
+document.querySelector("#help").textContent=preview?"预览使用虚拟起点，不连接机械臂。":
+  "现场窗口负责使能、回程和停用。左手柄用 X 开始录制，再按一次保存成功段，Y 标记失败。";
+let mode;
+async function init(){
+  if(!navigator.xr)throw Error("请在头显支持 WebXR 的浏览器里通过本机回环地址打开。");
+  mode=await navigator.xr.isSessionSupported("immersive-vr")?"immersive-vr":"immersive-ar";
+  if(!await navigator.xr.isSessionSupported(mode))throw Error("浏览器没有可用的沉浸式会话。");
+  state.textContent="等待进入。头显连接不会使能机械臂。"; button.disabled=false;
+}
+init().catch(e=>state.textContent=e.message);
+
+function renderer(gl){
+  const canvas=document.createElement("canvas");canvas.width=1280;canvas.height=680;
+  const ctx=canvas.getContext("2d"),program=gl.createProgram();
+  for(const [kind,src] of [
+    [gl.VERTEX_SHADER,"attribute vec2 p; varying vec2 uv; uniform mat4 projection; uniform vec3 offset; void main(){uv=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=projection*vec4(p.x*.70,p.y*.372,-1.2,1.)+projection*vec4(offset,0.);}"],
+    [gl.FRAGMENT_SHADER,"precision mediump float; varying vec2 uv; uniform sampler2D screen; void main(){gl_FragColor=texture2D(screen,uv);}"]]){
+    const sh=gl.createShader(kind);gl.shaderSource(sh,src);gl.compileShader(sh);
+    if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh));
+    gl.attachShader(program,sh);
+  }
+  gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error("无法创建头显画面");
+  gl.useProgram(program);
+  const pos=gl.getAttribLocation(program,"p");
+  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(pos);gl.vertexAttribPointer(pos,2,gl.FLOAT,false,0,0);
+  gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+  for(const axis of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,axis,gl.CLAMP_TO_EDGE);
+  const projection=gl.getUniformLocation(program,"projection"),offset=gl.getUniformLocation(program,"offset");
+  let last=-Infinity;
+  return (now,layer,viewer,cams,info,hands)=>{
+    if(now-last>55){
+      last=now;ctx.fillStyle="#101c21";ctx.fillRect(0,0,1280,680);
+      ctx.font="bold 32px sans-serif";ctx.fillStyle=info.recording?"#ff927d":"#80ddc8";
+      ctx.fillText((preview?"预览":"OpenArm")+"    "+which+"   "+(info.recording?"● 录制中":"")+"   "+info.status,32,53,920);
+      ctx.fillText("右 A · 臂速 "+(info.speed_percent??10)+"%",970,53,280);
+      if(preview){
+        ctx.font="38px sans-serif";
+        sides.forEach((side,i)=>{
+          const row=hands[side], y=170+i*220;
+          ctx.fillStyle="#edf5f5";
+          ctx.fillText(labels[side]+"手柄  →  "+labels[side]+"臂",52,y);
+          ctx.fillText(!row.tracked?"等待追踪":"扳机 "+Math.round(row.trigger*100)+"%   "+
+            (row.record?(side==="left"?"X":"A"):row.fail?(side==="left"?"Y":"B"):""),640,y);
+          ctx.fillStyle="#80ddc8";ctx.fillRect(52,y+40,(row.trigger||0)*1160,14);
+          ctx.fillText(info.preview_lines?.[side]||"",52,y+120,1160);
+        });
+      } else {
+        for(const [name,x,w,h] of [["main",24,688,516],["wrist",732,524,328]]){
+          const item=cams[name];
+          if(item && performance.now()-item.at<350)ctx.drawImage(item.img,x,88,w,h);
+          else {ctx.fillStyle="#ffca83";ctx.fillText("等待相机",x,260);}
+        }
+        ctx.fillStyle="#b1c7cc";ctx.font="28px sans-serif";ctx.fillText("左腕相机",735,468);
+        ctx.fillText("左 X 录制或成功    左 Y 失败",735,520);
+      }
+      ctx.font="32px sans-serif";
+      sides.forEach((side,i)=>{
+        const row=hands[side];
+        ctx.fillStyle=row.tracked?"#edf5f5":"#ffca83";
+        ctx.fillText(labels[side]+"臂   "+(!row.tracked?"追踪中断 · 保持":row.grip?"侧握键已按下":"松开 · 保持"),32+620*i,650);
+      });
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,canvas);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER,layer.framebuffer);
+    gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
+    for(const view of viewer.views){
+      const v=layer.getViewport(view);gl.viewport(v.x,v.y,v.width,v.height);
+      gl.uniformMatrix4fv(projection,false,view.projectionMatrix);
+      const eye=viewer.transform.inverse.matrix, p=view.transform.position;
+      gl.uniform3f(offset,-(eye[0]*p.x+eye[4]*p.y+eye[8]*p.z+eye[12]),mode==="immersive-ar"?-.29:0,0);
+      gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+    }
+  };
+}
+
+button.onclick=async()=>{
+  button.disabled=true;
+  let session,ws,closed=false,request=null,info={status:"连接中"},sources={};
+  const cams={};
+  function stopInput(){if(ws)ws.close();request=null;sources={};}
+  try{
+    session=await navigator.xr.requestSession(mode);
+    session.addEventListener("end",()=>{
+      closed=true;stopInput();button.disabled=false;
+      for(const item of Object.values(cams))item.img.close();
+      state.textContent="头显会话已结束。机械臂状态请看 Ubuntu 现场窗口。";
+    });
+    const gl=document.createElement("canvas").getContext("webgl",{xrCompatible:true,alpha:true});
+    await gl.makeXRCompatible();
+    const layer=new XRWebGLLayer(session,gl);
+    session.updateRenderState({baseLayer:layer});
+    const ref=await session.requestReferenceSpace("local"),draw=renderer(gl);
+    ref.addEventListener("reset",stopInput);
+    session.addEventListener("visibilitychange",()=>{if(session.visibilityState!=="visible")stopInput();});
+    ws=new WebSocket("ws://"+location.host+"/input");
+    ws.onmessage=e=>{info=JSON.parse(e.data);request=info.seq;};
+    ws.onclose=()=>{request=null;info={status:"连接中断 · 请退出后重新进入"};};
+    async function update(name){
+      while(!closed){
+        try{
+          const at=performance.now(),r=await fetch("/camera/"+name,{cache:"no-store"});
+          if(r.status===200){
+            const img=await createImageBitmap(await r.blob());
+            if(closed){img.close();break;}
+            if(cams[name])cams[name].img.close();
+            cams[name]={img,at};
+          }
+        }catch{}
+        await new Promise(r=>setTimeout(r,name==="main"?55:85));
+      }
+    }
+    if(!preview){update("main");update("wrist");}
+    function frame(now,f){
+      const viewer=f.getViewerPose(ref);
+      const vision=preview||mode==="immersive-ar"&&session.environmentBlendMode!=="opaque"||
+        cams.main&&performance.now()-cams.main.at<350;
+      const hands={};
+      let rightA=null;
+      for(const side of inputs){
+        const row={hand:side,tracked:false};
+        if(sides.includes(side))hands[side]=row;
+        const matches=Array.from(session.inputSources).filter(s=>s.handedness===side&&s.gripSpace&&
+          s.targetRayMode==="tracked-pointer"&&s.gamepad?.mapping==="xr-standard"&&s.gamepad.buttons.length>=2);
+        const device=matches.length===1?matches[0]:null;
+        if(sources[side] && sources[side]!==device){
+          // Publish tracking loss even if an input source was replaced between two polls.
+          if(request!==null)sources[side]=device;
+          continue;
+        }
+        sources[side]=device;
+        if(!device||!vision||!viewer||viewer.emulatedPosition||session.visibilityState!=="visible")continue;
+        const pose=f.getPose(device.gripSpace,ref), b=device.gamepad.buttons;
+        if(!pose||pose.emulatedPosition||device.gamepad.connected===false||
+           !Number.isFinite(b[0]?.value)||typeof b[1]?.pressed!=="boolean")continue;
+        // For left-arm teaching only A crosses the wire from the right controller.
+        if(side==="right" && typeof b[4]?.pressed==="boolean")rightA=b[4].pressed;
+        if(!hands[side])continue;
+        const {position:p,orientation:q}=pose.transform;
+        Object.assign(row,{hand:device.handedness,tracked:true,p:[p.x,p.y,p.z],q:[q.x,q.y,q.z,q.w],
+          grip:b[1].pressed,trigger:b[0].value,record:!!b[4]?.pressed,fail:!!b[5]?.pressed});
+      }
+      if(request!==null&&ws.readyState===WebSocket.OPEN){
+        ws.send(JSON.stringify({seq:request,hands,right_a:rightA}));request=null;
+      }
+      if(viewer)draw(now,layer,viewer,cams,info,hands);
+      session.requestAnimationFrame(frame);
+    }
+    session.requestAnimationFrame(frame);
+  }catch(e){
+    if(session)await session.end();button.disabled=false;state.textContent=e.message;
+  }
+};
+</script></html>

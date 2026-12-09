@@ -1,0 +1,80 @@
+{
+  "schema": "openarm_offline_geometry_provenance_v1",
+  "hardware_control": false,
+  "source_xacro": "/home/timesame/openarm_reproduce_20261017/pi_left_adapter_20261019/left_arm_tcp.urdf.xacro",
+  "expanded_urdf_sha256": "42bf4d97d523cc1a2770b46696297279d6d0d663350db25bdaf0af3d44a017c5",
+  "official_srdf": "/home/timesame/ros2_ws/install/openarm_bimanual_moveit_config/share/openarm_bimanual_moveit_config/config/openarm_v2.0/openarm_bimanual.srdf",
+  "disabled_self_collision_pairs": [
+    {
+      "link1": "openarm_left_base_link",
+      "link2": "openarm_left_link1",
+      "reason": "Adjacent"
+    },
+    {
+      "link1": "openarm_left_link1",
+      "link2": "openarm_left_link2",
+      "reason": "Adjacent"
+    },
+    {
+      "link1": "openarm_left_link2",
+      "link2": "openarm_left_link3",
+      "reason": "Adjacent"
+    },
+    {
+      "link1": "openarm_left_link3",
+      "link2": "openarm_left_link4",
+      "reason": "Adjacent"
+    },
+    {
+      "link1": "openarm_left_link4",
+      "link2": "openarm_left_link5",
+      "reason": "Adjacent"
+    },
+    {
+      "link1": "openarm_left_link5",
+      "link2": "openarm_left_link6",
+      "reason": "Adjacent"
+    },
+    {
+      "link1": "openarm_left_link6",
+      "link2": "openarm_left_ee_base_link",
+      "reason": "Adjacent"
+    },
+    {
+      "link1": "openarm_left_ee_base_link",
+      "link2": "openarm_left_ee_link1",
+      "reason": "Adjacent"
+    },
+    {
+      "link1": "openarm_left_ee_base_link",
+      "link2": "openarm_left_ee_link2",
+      "reason": "Adjacent"
+    },
+    {
+      "link1": "openarm_left_ee_link1",
+      "link2": "openarm_left_ee_link2",
+      "reason": "Adjacent"
+    }
+  ],
+  "collision_mesh_sha256": {
+    "/home/timesame/ros2_ws/install/openarm_description/share/openarm_description/assets/robot/openarm_v2.0/meshes/arm/collision/base_link.stl": "795f96ece4db1f896ba2962314c6bda5a876eac2c3cb578b018b21985b57c158",
+    "/home/timesame/ros2_ws/install/openarm_description/share/openarm_description/assets/robot/openarm_v2.0/meshes/arm/collision/link1.stl": "5fcc7bd6900fd115004f6d4553fae0602aa4b29d132b354728cca9510f701803",
+    "/home/timesame/ros2_ws/install/openarm_description/share/openarm_description/assets/robot/openarm_v2.0/meshes/arm/collision/link2.stl": "381f0c51a4d2bacb40a9782ecd9901877d5b32b9083329d39b741fc63a73a483",
+    "/home/timesame/ros2_ws/install/openarm_description/share/openarm_description/assets/robot/openarm_v2.0/meshes/arm/collision/link3.stl": "72ce0a23e5e65803c9a5d08d8bd915f5ccb4c5a285119183d461f73ab2f535b7",
+    "/home/timesame/ros2_ws/install/openarm_description/share/openarm_description/assets/robot/openarm_v2.0/meshes/arm/collision/link4.stl": "3eb42e669449020c05d5b17152fd22ea8d5737c831619d0f026cfeb2cf28e735",
+    "/home/timesame/ros2_ws/install/openarm_description/share/openarm_description/assets/robot/openarm_v2.0/meshes/arm/collision/link5.stl": "d05a44d9ad9ca0e41fd04bf89363dd6d2a301bd90409553fa92e4be337759959",
+    "/home/timesame/ros2_ws/install/openarm_description/share/openarm_description/assets/robot/openarm_v2.0/meshes/arm/collision/link6.stl": "2f474d557a6f442922f1e4ffa4e78365c011c01f33207108da13b79e53e18f39",
+    "/home/timesame/ros2_ws/install/openarm_description/share/openarm_description/assets/end_effector/pinch_gripper/meshes/collision/ee_base_link.stl": "b7e0bfdc8377cf12e793752f7b65ec97dcc3f6b65a5db6b70d1c605a65e12b23",
+    "/home/timesame/ros2_ws/install/openarm_description/share/openarm_description/assets/end_effector/pinch_gripper/meshes/collision/finger_inner.stl": "a7335f8af275254b3f02822b4bcc5c9dcda58fe9a938825372194e3840369fd6",
+    "/home/timesame/ros2_ws/install/openarm_description/share/openarm_description/assets/end_effector/pinch_gripper/meshes/collision/finger_outer.stl": "ceeebfb0da906cfc2ac9532e109c29b3040d92b1763b1411495420f617b2a2ee"
+  },
+  "active_profile_hashes_verified": 8,
+  "active_profile_sha256": "984586b4b6a523477be974014567a093747e4ee96892a62330dabd4658b357f1",
+  "python_dependency_sha256": {
+    "/home/timesame/openarm_reproduce_20261017/pi_left_adapter_20261019/adapter.py": "ea575eeed46646f2c9e7214ba7b0e63448bff9b5c58810f5217aa78b06b297c5",
+    "/home/timesame/openarm_reproduce_20261017/pi_left_libero_contract_20261020/axisangle_compat.py": "eadcf7185bb9056b405726c66df9d65b4351e0c993ae2b63093a84e1c20a5233",
+    "/home/timesame/openarm_reproduce_20261017/pi_left_libero_contract_20261020/registered_calibration.py": "7ec0b653fadb014f12c67293d6c93b8d976ed1b3ecc21c696273ef38ccee6a14",
+    "/home/timesame/openarm_reproduce_20261017/pi_left_libero_contract_20261020/gripper_mapping.py": "7e79bcbe523816822bb863f92926750fa4e2824e027ede960887b211edf059b9",
+    "/home/timesame/openarm_reproduce_20261017/pi_left_libero_contract_20261020/shadow_registered.py": "0744203affd9d43d2c345252365b156b963bddf87d7e44e2e1a9776d9f3127ac"
+  }
+}

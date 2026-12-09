@@ -1,0 +1,7 @@
+# Reserved for the right arm. No left-arm calibration or load sign-off is inherited.
+can_interface:
+  right_arm: can0
+right_safe:
+  hardware_enabled: false
+  calibration_verified: false
+  calibration_reference: null

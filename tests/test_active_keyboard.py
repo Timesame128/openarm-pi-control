@@ -216,12 +216,19 @@ class KeyboardTests(unittest.TestCase):
         f=RowsFixture();f.active();f.input.receive('stop')
         self.assertTrue(f.input.finish.is_set());self.assertFalse(f.input.closed.is_set())
         self.assertEqual(f.sample()['reason'],'keyboard_stop_latched')
-    def test_cli_profile_only_selected_at_preparation(self):
+    def test_live_keyboard_profile_retired(self):
         from openarm_control import cli
         args=['openarm-control','prepare-task-runtime','--p1-review','review','--pose-state','pose',
             '--output','out','--task','task','--keyboard-profile','profile']
-        with patch('sys.argv',args),patch.object(cli,'verify_manifest',return_value={'passed':True}),patch('openarm_control.runtime.active_runtime.prepare_active_runtime',return_value={'passed':True}) as prepare,patch('sys.stdout',new_callable=io.StringIO):
-            self.assertEqual(cli.main(),0);self.assertEqual(prepare.call_args.kwargs['keyboard_profile'],Path('profile'))
+        with patch('sys.argv',args),patch('sys.stderr',new_callable=io.StringIO):
+            with self.assertRaises(SystemExit):cli.main()
+        from openarm_control.runtime import active_runtime as runtime
+        with self.assertRaisesRegex(ValueError, "retired"):
+            runtime.prepare_active_runtime(None,None,None,None,keyboard_profile=Path("profile"))
+        with patch.object(runtime,"load_preparation",return_value=({"contract":{}},{})), \
+             patch.object(runtime,"validate_action_source",return_value={"kind":"keyboard"}):
+            with self.assertRaisesRegex(ValueError,"retired"):
+                runtime.run_active_runtime(preparation="old",output="unused",authorization="unused")
         with patch('sys.argv',['openarm-control','run-task-runtime','--preparation','p','--output','o','--authorization','a','--keyboard-profile','profile']),patch('sys.stderr',new_callable=io.StringIO):
             with self.assertRaises(SystemExit):cli.main()
 

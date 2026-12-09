@@ -25,7 +25,7 @@ class Motor:
 
     @staticmethod
     def get_limit_param(kind):
-        return SimpleNamespace(tMax=10.0)
+        return SimpleNamespace(tMax=10.0, vMax={"DM8009": 45., "DM4340": 10., "DM4310": 30.}[kind])
 
 
 def encode(motor, param):

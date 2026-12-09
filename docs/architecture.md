@@ -1,5 +1,7 @@
 # 模块接口与分工
 
+目前的遥操输入来自 [PICO VR 示教](../teaching/README.md)，键盘与手拖控制已停用。
+
 | 模块 | 主要入口 | 输入 → 输出 |
 |---|---|---|
 | sensing | OwnerCameraSource、publish_snapshot | 双路RGB、实测状态 → 不可变观测、源时间戳 |

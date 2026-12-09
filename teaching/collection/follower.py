@@ -1,9 +1,9 @@
-"""Full left keyboard profile on the existing single-owner native MIT driver."""
+"""Left teleoperation on the existing single-owner native MIT driver."""
 import os
-from pathlib import Path
 import time
 
 import numpy as np
+import yaml
 import openarm_can as oa
 from dora_openarm.left_reply_audit import SafetyFault, UnsentCommandExpired
 from dora_openarm.left_safe_driver import (
@@ -16,7 +16,9 @@ from openarm_driver.safety import JointDeltaPosChecker, JointPosChecker, JointVe
 from teleop_limits import JAW_SPEED, config_path, session_limits, target_limits
 from gripper_mit import LEFT_REQUEST_LIMIT_NM, check_gripper_feedback, gripper_command
 
-GRAVITY_MODEL = Path(__file__).resolve().parents[1] / "lib/openarm_mujoco/v2/openarm_bimanual.xml"
+from openarm_description import BIMANUAL_XML as GRAVITY_MODEL
+from openarm_motor_manager import LeftArm, Robot
+from openarm_motor_manager.telemetry import snapshot
 
 
 class _ActiveWindowEnded(Exception):
@@ -214,12 +216,14 @@ class TeleopDriver(NativeLeftDriver):
         for field in ("qpos", "qvel", "qtorque"):
             invalid = np.flatnonzero(~np.isfinite(state[field]))
             if invalid.size:
-                raise SafetyFault(f"J{invalid[0] + 1} non-finite {field} feedback")
+                raise SafetyFault(f"J{invalid[0] + 1} non-finite {field} feedback",
+                                  code="motor_fault", joints=tuple(invalid + 1))
         outside = np.flatnonzero((q < limits[:, 0]) | (q > limits[:, 1]))
         if outside.size:
             i = outside[0]
             raise SafetyFault(f"J{i + 1} measured position {q[i]:.6f} rad outside "
-                              f"[{limits[i, 0]:.6f}, {limits[i, 1]:.6f}]")
+                              f"[{limits[i, 0]:.6f}, {limits[i, 1]:.6f}]",
+                              code="position", joints=tuple(outside + 1))
         # The desktop arm reads qvel as feedback and limits the commanded motion.
         # Apply that same feedback policy during return and returned-pose hold.
         # Startup and the MIT jaw have their own commissioning checks.
@@ -243,7 +247,8 @@ class TeleopDriver(NativeLeftDriver):
         if fast.size:
             i = first + fast[0]
             raise SafetyFault(f"J{i + 1} measured velocity {v[i]:.6f} rad/s exceeds "
-                              f"{speed_limits[i]:.6f} rad/s during {self.phase}")
+                              f"{speed_limits[i]:.6f} rad/s during {self.phase}",
+                              code="velocity", joints=tuple(first + fast + 1))
         self.latest_state = state
         self._check_bus()
         self.audit.check_age(self.sample)
@@ -278,15 +283,18 @@ class TeleopDriver(NativeLeftDriver):
         axis = int(np.argmax(np.abs(error)))
         if abs(error[axis]) > MAX_TRACKING_ERROR:
             raise SafetyFault(f"J{axis + 1} tracking error {error[axis]:+.6f} rad exceeds "
-                              f"{MAX_TRACKING_ERROR:.6f} rad during {self.phase}")
+                              f"{MAX_TRACKING_ERROR:.6f} rad during {self.phase}",
+                              code="position", joint=axis + 1)
 
     def _validate_target(self, position, elapsed):
         q = np.asarray(position, dtype=float)
         if q.shape != (8,) or not np.isfinite(q).all():
             raise SafetyFault("Invalid left teleoperation target")
         # Tolerate float32 wire rounding at an exact bound, then send its exact value.
-        if np.any(q < self.limits[:, 0] - 1.e-7) or np.any(q > self.limits[:, 1] + 1.e-7):
-            raise SafetyFault("Left teleoperation target outside calibrated limits")
+        outside = (q < self.limits[:, 0] - 1.e-7) | (q > self.limits[:, 1] + 1.e-7)
+        if np.any(outside):
+            raise SafetyFault("Left teleoperation target outside calibrated limits",
+                              code="position", joints=tuple(np.flatnonzero(outside) + 1))
         q = np.clip(q, self.limits[:, 0], self.limits[:, 1])
         # The desktop checker constrains J1–J7 at motor dispatch.
         if abs(q[7] - self.physical_target[7]) > min(MAX_STEP, JAW_SPEED * .04) + 1e-7:
@@ -425,6 +433,7 @@ class CollectionSession(NativeLeftSession):
         try:
             self.arm.disable_supported(metadata["start_epoch"], True)
         except Exception as exc:
+            self.last_error = self.last_error or exc
             self.arm.abort(str(exc))
         self.session()
 
@@ -438,17 +447,13 @@ class FieldPreflightError(SafetyFault):
     """Field configuration was rejected before hardware construction."""
 
 
-def read_field_plan(*, drag=False):
+def read_field_plan(*, dataset=None, prompt=None):
     """Read the current field configuration without acquiring a CAN driver."""
     config = openarm_driver.Config(str(config_path()))
     config._config["gripper_posforce"] = True
+    config.vr_empty_confirmed = False
     settings = config._config["left_safe"]
-    if drag:
-        plan_data = config._config.get("drag_support_plan")
-    else:
-        plan_data = settings.get("support_plan")
-        if plan_data is None:
-            plan_data = config._config.get("keyboard_support_plan")
+    plan_data = config._config.get("vr_support_plan")
     missing = []
     if os.environ.get("OPENARM_LEFT_HARDWARE_AUTHORIZED") != "1":
         missing.append("本次硬件运行授权")
@@ -459,6 +464,20 @@ def read_field_plan(*, drag=False):
     if not isinstance(plan_data, dict):
         missing.append("左臂承载配置")
     else:
+        # Use the exact plan shown to the operator, only for this confirmed empty-gripper task.
+        empty = config._config.get("vr_empty_defaults")
+        if dataset is None:
+            dataset = os.environ.get("OPENARM_VR_DATASET")
+        if prompt is None:
+            prompt = os.environ.get("OPENARM_VR_PROMPT")
+        if (isinstance(empty, dict) and os.environ.get("OPENARM_LEFT_HARDWARE_AUTHORIZED") == "1"
+                and os.environ.get("OPENARM_VR_EMPTY_CONFIRMED") == yaml.safe_dump(empty, allow_unicode=True)
+                and dataset == empty["dataset"] and prompt == empty["prompt"]
+                and plan_data.get("loaded_support_reference") is None
+                and plan_data.get("fault_handoff_reference") is None):
+            plan_data = dict(plan_data, loaded_support_reference=empty["support"],
+                             fault_handoff_reference=empty["handoff"])
+            config.vr_empty_confirmed = True
         for key, label in (
                 ("calibration_reference", "左臂标定记录"),
                 ("loaded_support_reference", "覆盖本次示教行程的左臂承载配置核验记录"),
@@ -471,25 +490,21 @@ def read_field_plan(*, drag=False):
     return config, SupportPlan(**plan_data)
 
 
-def open_field_driver(driver_class=None, *, drag=False):
+def open_field_driver():
     """Open the hardware driver only after an explicit start with a reviewed plan."""
-    try:
-        config, plan = read_field_plan(drag=drag)
-    except FieldPreflightError:
-        raise
-    except Exception as exc:
-        if drag:
-            raise FieldPreflightError(f"无法读取手拖现场配置：{exc}") from exc
-        raise
+    config, plan = read_field_plan()
     settings = config._config["left_safe"]
     from split_control import SplitTeleopDriver
-    selected = SplitTeleopDriver if driver_class is None else driver_class
-    return selected(config, duration=settings["active_duration_s"], limits=target_limits(),
-                    hardware_authorized=True, support_plan=plan)
+    driver = SplitTeleopDriver(config, duration=settings["active_duration_s"], limits=target_limits(),
+                               hardware_authorized=True, support_plan=plan)
+    driver.vr_mode = True
+    driver.vr_empty_confirmed = config.vr_empty_confirmed
+    return driver
 
 
 def main():
     import dora
+    import json
     import pyarrow as pa
     from dora_openarm.main import build_qpos_output, build_state_output, extract_values
     node = dora.Node()
@@ -513,7 +528,8 @@ def main():
         node.send_output(kind, array, metadata)
 
     from split_control import SplitSession
-    session = SplitSession(open_field_driver, emit)
+    robot = Robot(left=LeftArm(SplitSession(open_field_driver, emit)))
+    monitor_failed = False
     try:
         for event in node:
             if event["type"] != "INPUT":
@@ -526,12 +542,29 @@ def main():
                 value = value[0].as_py()
             elif key == "move_position":
                 value = extract_values(value, "qpos")
-            session.handle(key, value, event.get("metadata"))
+            previous = robot.left.last_error
+            robot.left.handle(key, value, event.get("metadata"))
+            error = robot.left.last_error
+            if error is not None and previous is None:
+                print(f"left {type(error).__name__} joints={error.joints}: {error}", flush=True)
+            if key == "request_position":
+                # Snapshot only cached state after the ordinary observation request.
+                try:
+                    frame = json.dumps(snapshot(robot.left), ensure_ascii=False, allow_nan=False)
+                    node.send_output("telemetry", pa.array([frame]))
+                    monitor_failed = False
+                except Exception as exc:
+                    if not monitor_failed:
+                        print(f"VR monitor unavailable: {exc}", flush=True)
+                    monitor_failed = True
     finally:
-        if not session.cleanup():
+        if not robot.shutdown().ok:
             print("STOP_UNCONFIRMED: no disable/return on exit; physical load-safe "
                   "support or emergency-stop intervention is required.", flush=True)
 
 
 if __name__ == "__main__":
+    import sys
+    if sys.argv[1:] != ["--vr"]:
+        raise SystemExit("旧遥操已停用。请使用 teaching/vr.sh。")
     main()

@@ -1,18 +1,39 @@
-"""Independent seven-joint and MIT jaw teaching loops on the single can1 owner."""
+"""Seven MIT joints and an independent POS_FORCE jaw on the single can1 owner."""
 import time
 
 import numpy as np
 import openarm_can as oa
-from dora_openarm.left_reply_audit import AxisState, Sample, SafetyFault, UnsentCommandExpired
+from dora_openarm.left_reply_audit import AxisState, Sample, SafetyFault, UnsentCommandExpired, NativeReplyAudit
 from openarm_driver.driver import MAX_COMMAND_DT_S
 from follower import CollectionSession, TeleopDriver
-from gripper_mit import LEFT_REQUEST_LIMIT_NM, check_gripper_feedback
-from joint_reference import JAW_FULL_RATE_LEAD, JAW_LEAD
-from teleop_limits import JAW_ACCEL, JAW_SPEED
+from gripper_mit import JawContact, LEFT_REQUEST_LIMIT_NM, check_gripper_feedback
+from joint_reference import JAW_FULL_RATE_LEAD, JAW_LEAD, vr_empty_full_speed
+from teleop_limits import (JAW_ACCEL, JAW_SPEED, VR_ARM_FULL_SPEED_DEG_S,
+                           VR_FAST_PERCENT, VR_SLOW_PERCENT)
+from openarm_motor_manager.telemetry import Rates
 
 ARM = slice(0, 7)
 JAW = slice(7, 8)
 JAW_ACTIVE_BASE_SPEED_LIMIT_RAD_S = 0.20
+FULL_SPEED = np.deg2rad(VR_ARM_FULL_SPEED_DEG_S)
+EMPTY_FULL_SPEED = vr_empty_full_speed(FULL_SPEED, .020)
+DQ_FIELDS = tuple(f"vr_dq{i}" for i in range(1, 8))
+
+
+def reference_velocity(meta, step, *, empty=False):
+    """Use only same-direction, finite velocity from the current smoothed reference."""
+    percent = meta.get("vr_speed_percent")
+    if percent not in (VR_SLOW_PERCENT, VR_FAST_PERCENT):
+        return np.zeros(7)
+    values = [meta.get(key) for key in DQ_FIELDS]
+    if any(type(v) not in (float, int) for v in values):
+        return np.zeros(7)
+    velocity = np.asarray(values, dtype=float)
+    if not np.isfinite(velocity).all():
+        return np.zeros(7)
+    cap = np.minimum((EMPTY_FULL_SPEED if empty else FULL_SPEED) * (percent / VR_FAST_PERCENT),
+                     np.abs(step) / .020)
+    return np.where(step * velocity > 0., np.clip(velocity, -cap, cap), 0.)
 
 
 class GroupFeedback:
@@ -35,7 +56,7 @@ class GroupFeedback:
             if stamp > self.stamps[axis]:
                 state = audit._decode(axis, data, "state")
                 if state.error_code != 1:
-                    raise SafetyFault(f"J{axis+1} disabled during teaching")
+                    raise SafetyFault(f"J{axis+1} disabled during teaching", code="disabled", joint=axis+1)
                 self.values[axis], self.stamps[axis] = state, stamp
         component = owner.openarm.get_arm() if group == ARM else owner.openarm.get_gripper()
         motors = component.get_motors()
@@ -52,11 +73,19 @@ class GroupFeedback:
 
 
 class SplitTeleopDriver(TeleopDriver):
+    feedback_age_ns = NativeReplyAudit.MAX_AGE_NS
     expected_modes = (1,) * 7 + (4,)
     drop_expired_observations = True
+    vr_mode = False
+    vr_empty_confirmed = False
+    vr_jaw_until = vr_arm_until = vr_released_seq = 0
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.rates = Rates()
+        self.jaw_state = self.hold_reason = "idle"
+        self.contact = JawContact(self.plan.gripper_contact_torque_nm)
+        self.command_dq = np.zeros(7)
         self.gripper_posforce_limits = np.asarray(self.gripper_posforce_limits, dtype=float).copy()
         request_limit = self.plan.torque_limits[7]
         if self.plan.gripper_feedback_limit_nm is None:
@@ -67,7 +96,12 @@ class SplitTeleopDriver(TeleopDriver):
         arm_ids = [m.get_send_can_id() for m in self.openarm.get_arm().get_motors()]
         jaw_ids = [m.get_send_can_id() for m in self.openarm.get_gripper().get_motors()]
         if arm_ids != list(range(1, 8)) or jaw_ids != [8]:
-            raise SafetyFault(f"Unexpected SDK motor groups: arm={arm_ids}, jaw={jaw_ids}")
+            raise SafetyFault(f"Unexpected SDK motor groups: arm={arm_ids}, jaw={jaw_ids}", code="motor_id")
+        # Relative to the SDK's zero-speed code, a 12-bit velocity change can
+        # round up by half a bin. Cache the actual motor ranges before enabling.
+        self.velocity_half_bin = np.array([
+            oa.Motor.get_limit_param(getattr(oa.MotorType, kind)).vMax / 4095.
+            for kind in self.config.get_motor_types()[:7]])
         return super().start()
 
     def tick(self):
@@ -75,6 +109,7 @@ class SplitTeleopDriver(TeleopDriver):
             super().tick()
             if self.phase == "active":
                 self.group_feedback = GroupFeedback(self.sample)
+                self.verified_arm = self.verified_jaw = self.sample
                 self.jaw_reference = self.jaw_goal = float(self.start_qpos[7])
                 self.jaw_seq = 0
                 self.jaw_velocity = 0.
@@ -85,7 +120,7 @@ class SplitTeleopDriver(TeleopDriver):
             return
         self._check_active_heartbeat()
         if time.monotonic() - self.jaw_sent_at > .2:
-            raise SafetyFault("J8 POS_FORCE dispatch heartbeat missing for 200 ms")
+            raise SafetyFault("J8 POS_FORCE dispatch heartbeat missing for 200 ms", code="timeout", joint=8)
 
     def group_state(self, group):
         sample = self.group_feedback.poll(self, group)
@@ -106,7 +141,12 @@ class SplitTeleopDriver(TeleopDriver):
                 lower, upper = limits[i]
                 details.append(f"J{group.start+i+1} qpos={float(q[i])} rad outside "
                                f"[{float(lower)}, {float(upper)}] rad")
-            raise SafetyFault("Invalid group feedback: " + ", ".join(details))
+            bad = (~np.isfinite(q) | ~np.isfinite(state["qvel"][group]) |
+                   ~np.isfinite(state["qtorque"][group]) | (q < limits[:, 0]) | (q > limits[:, 1]))
+            raise SafetyFault("Invalid group feedback: " + ", ".join(details),
+                              code="position" if np.isfinite(q).all() and
+                              np.any((q < limits[:, 0]) | (q > limits[:, 1])) else "motor_fault",
+                              joints=tuple(group.start + int(i) + 1 for i in np.flatnonzero(bad)))
         if group == ARM:
             self._check_tracking(state["qpos"], self.physical_target)
         else:
@@ -117,10 +157,17 @@ class SplitTeleopDriver(TeleopDriver):
             if direction*v > 0 and direction*(self.jaw_goal-q[0]) > 25./65535:
                 limit = .374 if direction < 0 else .213
             if abs(v) > limit:
-                raise SafetyFault(f"J8 measured speed {v:.6f} outside {limit:.6f} rad/s")
+                raise SafetyFault(f"J8 measured speed {v:.6f} outside {limit:.6f} rad/s",
+                                  code="velocity", joint=8)
+        if group == ARM:
+            self.verified_arm = sample
+        else:
+            self.verified_jaw = sample
+        self.rates.received("arm" if group == ARM else "jaw", sample.receipt_ns[group])
         return sample, state
 
-    def send_position(self, position, *, start_epoch, command_seq, command_time_ns, sample_time_ns):
+    def send_position(self, position, *, start_epoch, command_seq, command_time_ns, sample_time_ns,
+                      target_seq=0, vr_until_ns=0, vr_metadata=None):
         self.command_feedback = None
         if self.phase != "active":
             return False
@@ -138,7 +185,17 @@ class SplitTeleopDriver(TeleopDriver):
         target = np.asarray(position, dtype=float).copy()
         if target.shape != (7,):
             raise SafetyFault("Arm control requires seven joint angles")
+        if self.vr_mode:
+            self.vr_arm_until = 0
+            if (type(vr_until_ns) is int and time.monotonic_ns() < vr_until_ns
+                    and type(target_seq) is int and target_seq > self.vr_released_seq):
+                self.vr_arm_until = vr_until_ns
+            else:
+                target = self.physical_target[:7].copy()
         target = self._validate_target(np.r_[target, self.jaw_reference], 0.)
+        if self.vr_mode and self.vr_arm_until and vr_metadata:
+            self.command_dq = reference_velocity(vr_metadata, target[:7] - self.physical_target[:7],
+                                                 empty=self.vr_empty_confirmed)
         self._active_timing = (0., command_time_ns, sample_time_ns)
         try:
             if time.monotonic() >= self.active_deadline:
@@ -158,6 +215,7 @@ class SplitTeleopDriver(TeleopDriver):
             print(f"Dropped unsent arm reference {command_seq}: {exc}", flush=True)
             return False
         finally:
+            self.command_dq.fill(0.)
             self._active_timing = None
 
     def _send_motor_target(self, mapped, feedforward):
@@ -166,17 +224,32 @@ class SplitTeleopDriver(TeleopDriver):
         target = np.r_[mapped[:7], self.last_command[7]]
         ff = np.asarray(feedforward)
         if ff.shape != (8,) or not np.isfinite(ff).all() or np.any(np.abs(ff) > self.plan.torque_limits):
-            raise SafetyFault("Invalid arm feedforward")
+            raise SafetyFault("Invalid arm feedforward", code="torque")
         elapsed = time.monotonic() - self.last_command_time_s
         checked = self.safety_checker.check(target, driver=self, dt_s=min(elapsed, MAX_COMMAND_DT_S))
         if not checked.is_safe:
             raise SafetyFault(checked.message)
-        params = [oa.MITParam(self.kps[i], self.kds[i], target[i]+self.joint_offsets[i], 0, ff[i])
+        # Bound the extra Kd*dq term by the remaining effort after gravity and PD.
+        # A trim correction from the gravity mapper must not reverse the feedforward.
+        dq = self.command_dq
+        if np.any(dq):
+            q = self.latest_state["qpos"][:7]
+            v = self.latest_state["qvel"][:7]
+            kd = self.kds[:7]
+            effort = ff[:7] + self.kps[:7] * (target[:7] - q) - kd * v
+            margin = np.asarray(self.plan.torque_limits[:7]) - np.maximum(np.abs(ff[:7]), np.abs(effort))
+            cap = np.divide(np.maximum(margin, 0.), kd, out=np.zeros(7), where=kd > 0)
+            cap = np.maximum(0., cap - self.velocity_half_bin)
+            dq = np.where(dq * (target[:7] - self.last_command[:7]) > 0, np.clip(dq, -cap, cap), 0.)
+        params = [oa.MITParam(self.kps[i], self.kds[i], target[i]+self.joint_offsets[i], float(dq[i]), ff[i])
                   for i in range(7)]
         self._check_active_time()
         if time.time_ns()-min(self.sample.receipt_ns[:7]) > self.audit.MAX_AGE_NS:
             raise UnsentCommandExpired("Arm feedback expired before dispatch")
+        if self.vr_arm_until and time.monotonic_ns() >= self.vr_arm_until:
+            raise UnsentCommandExpired("VR sample expired before arm dispatch")
         self.openarm.get_arm().mit_control_all(params)
+        self.rates.sent("arm")
         self.last_command[:7] = target[:7]
         self._support_torques = ff.copy()
         self.last_command_time_s = self.last_command_dispatch_time_s = time.monotonic()
@@ -187,25 +260,46 @@ class SplitTeleopDriver(TeleopDriver):
         seq = meta.get("command_seq")
         if meta.get("start_epoch") != self.epoch or type(seq) is not int or seq <= self.jaw_seq:
             return
+        if self.vr_mode and meta.get("vr_hold") is True:
+            self.vr_released_seq = self.jaw_seq = seq
+            self.vr_jaw_until = 0
+            self.hold_reason = meta.get("vr_hold_reason", "idle")
+            self.jaw_goal, self.jaw_velocity = self.jaw_reference, 0.
+            return
         stamp = meta.get("command_time_ns")
         if type(stamp) is not int or not 0 <= time.time_ns()-stamp <= 100_000_000:
             return
         if not self.limits[7, 0] <= target <= self.limits[7, 1]:
-            raise SafetyFault("Jaw target outside calibrated limits")
+            raise SafetyFault("Jaw target outside calibrated limits", code="position", joint=8)
+        if self.vr_mode:
+            until = meta.get("vr_until_ns")
+            if type(until) is not int or time.monotonic_ns() >= until:
+                return
+            self.vr_jaw_until = until
+            self.hold_reason = "idle"
         self.jaw_goal, self.jaw_seq = target, seq
 
     def jaw_tick(self):
         if time.monotonic()-self.jaw_sent_at > .2:
-            raise SafetyFault("J8 POS_FORCE dispatch heartbeat missing for 200 ms")
+            raise SafetyFault("J8 POS_FORCE dispatch heartbeat missing for 200 ms", code="timeout", joint=8)
         if time.monotonic() >= self.active_deadline:
             self.finish_return(self.epoch)
             return
         feedback = self.group_state(JAW)
         if feedback is None:
+            self.jaw_state = "stale"
             return
         sample, state = feedback
         dt = min(.020, time.monotonic()-self.jaw_sent_at)
-        error = self.jaw_goal-self.jaw_reference
+        if self.vr_mode and time.monotonic_ns() >= self.vr_jaw_until:
+            self.jaw_goal, self.jaw_velocity = self.jaw_reference, 0.
+        contact = self.contact.hold(self.jaw_goal, self.jaw_reference, state["qpos"][7],
+                                    state["qtorque"][7], sample.receipt_ns[7])
+        error = 0. if contact else self.jaw_goal-self.jaw_reference
+        if contact:
+            self.jaw_velocity = 0.
+        self.jaw_state = ("contact" if self.contact.latched else "closing" if error < 0
+                          else "opening" if error > 0 else "holding")
         direction = np.sign(error)
         headroom = max(0., JAW_LEAD-direction*(self.jaw_reference-state["qpos"][7]))
         rate = np.clip(headroom/(JAW_LEAD-JAW_FULL_RATE_LEAD), .05, 1.)
@@ -215,6 +309,7 @@ class SplitTeleopDriver(TeleopDriver):
         delta = direction*min(travel, max(0., direction*speed*dt))
         ref = self.jaw_reference+delta
         self._send_gripper_position(ref)
+        self.rates.sent("jaw")
         self.jaw_sent_at = time.monotonic()
         self.jaw_reference = self.last_command[7] = self.physical_target[7] = ref
         self.jaw_velocity = speed if abs(delta) < travel else 0.
@@ -224,8 +319,15 @@ class SplitTeleopDriver(TeleopDriver):
 
 
 class SplitSession(CollectionSession):
+    side = "left"
+    interface = "can1"
+
     def __init__(self, factory, emit):
-        super().__init__(factory, emit)
+        def publish(kind, value, meta):
+            if kind == "session" and value["phase"] == "active":
+                meta = dict(meta, vr_empty_confirmed=getattr(self.arm, "vr_empty_confirmed", False) is True)
+            emit(kind, value, meta)
+        super().__init__(factory, publish)
         self.last_smoother_sample_ns = 0
 
     def publish_smoother_feedback(self, feedback=None):
@@ -253,14 +355,18 @@ class SplitSession(CollectionSession):
             self.publish_smoother_feedback()
             return result
         meta = metadata or {}
+        accepted = None
         try:
             if event_id == "jaw_target":
+                previous = arm.jaw_seq
                 arm.set_jaw_target(value, meta)
+                accepted = arm.jaw_seq > previous
             elif event_id == "jaw_tick":
                 result = arm.jaw_tick()
                 if result is not None:
                     q, stamp = result
-                    self.emit("jaw_position", q, {"start_epoch": arm.epoch, "sample_time_ns": stamp})
+                    self.emit("jaw_position", q, {"start_epoch": arm.epoch, "sample_time_ns": stamp,
+                                                  "jaw_reference": float(arm.jaw_reference)})
                     if arm.jaw_seq:
                         self.action(arm.jaw_seq)
             elif event_id == "request_position":
@@ -279,8 +385,11 @@ class SplitSession(CollectionSession):
                             self.emit("position", {"qpos": observed}, dict(m, observation_timestamp=oldest,
                                                                           sample_time_ns=oldest))
             elif event_id == "move_position":
-                result = arm.send_position(value, **{k: meta.get(k) for k in
-                    ("start_epoch", "command_seq", "command_time_ns", "sample_time_ns")})
+                result = arm.send_position(value, vr_metadata=meta, **{k: meta.get(k) for k in
+                    ("start_epoch", "command_seq", "command_time_ns", "sample_time_ns",
+                     "target_seq", "vr_until_ns")})
+                # The wire ACK also covers a safe hold after a release. Report motion separately.
+                accepted = result and (not arm.vr_mode or arm.vr_arm_until > 0)
                 if arm.phase == "active":
                     feedback = arm.command_feedback
                     payload = {"qpos": arm.physical_target[:7].copy()}
@@ -302,7 +411,9 @@ class SplitSession(CollectionSession):
             if event_id != "move_position":
                 self.publish_smoother_feedback()
             self.session()
+            return accepted
         except Exception as exc:
+            self.last_error = self.last_error or exc
             arm.abort(str(exc))
             self.session()
 

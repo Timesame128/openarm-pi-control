@@ -1,7 +1,9 @@
 import os
 import sys
+import tempfile
 import types
 import unittest
+from pathlib import Path
 from unittest.mock import Mock, patch
 
 import numpy as np
@@ -10,10 +12,32 @@ from test_left_collection import Bus, module
 
 
 class CollectionCameraTests(unittest.TestCase):
+    def test_main_selects_only_unique_realsense_rgb_capture_interface(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {}, clear=True):
+            camera = module("capture_rgb", "../src/openarm_tools/openarm_teach/wrist_camera.py")
+            root = Path(tmp)
+
+            def add(number, role, index):
+                node = root / f"video{number}"
+                (node / "device").mkdir(parents=True)
+                (node / "device/interface").write_text(f"Intel(R) RealSense(TM) Depth Camera 436  {role}\n")
+                (node / "index").write_text(str(index))
+
+            add(0, "Depth", 0)
+            add(5, "RGB", 1)
+            with self.assertRaisesRegex(RuntimeError, "0 台"):
+                camera.main_camera_device(root)
+            add(8, "RGB", 0)
+            self.assertEqual(camera.main_camera_device(root), "/dev/video8")
+            add(4, "RGB", 0)
+            with self.assertRaisesRegex(RuntimeError, "2 台"):
+                camera.main_camera_device(root)
+            os.environ["OPENARM_MAIN_CAPTURE_PATH"] = "/dev/video4"
+            self.assertEqual(camera.main_camera_device(root), "/dev/video4")
+
     def test_each_view_uses_its_device_and_timestamps_after_read(self):
         for view, device, width, height, fps in (
-            ("main", "/dev/v4l/by-id/usb-Intel_R__RealSense_TM__Depth_Camera_436_"
-                     "Intel_R__RealSense_TM__Depth_Camera_436-video-index0", 640, 480, 15),
+            ("main", "/dev/video4", 640, 480, 15),
             ("wrist_left", "/dev/v4l/by-id/usb-Arducam_Arducam_B0495__USB3_2.3MP_-video-index0", 960, 600, 10),
         ):
             with self.subTest(view=view):
@@ -37,8 +61,9 @@ class CollectionCameraTests(unittest.TestCase):
                     return 1700000000000123456
 
                 with patch.dict(sys.modules, {"cv2": cv, "dora": types.SimpleNamespace(Node=lambda: bus)}), \
-                        patch.dict(os.environ, {}, clear=True), patch.object(sys, "argv", ["rgb", "--view", view]):
-                    camera = module("capture_rgb", "collection/wrist_camera.py")
+                        patch.dict(os.environ, {"OPENARM_MAIN_CAPTURE_PATH": "/dev/video4"}, clear=True), \
+                        patch.object(sys, "argv", ["rgb", "--view", view]):
+                    camera = module("capture_rgb", "../src/openarm_tools/openarm_teach/wrist_camera.py")
                     with patch.object(camera.time, "time_ns", timestamp):
                         camera.main()
                 cv.VideoCapture.assert_called_once_with(device, cv.CAP_V4L2)

@@ -2,6 +2,8 @@
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import numpy as np
+import pytest
 
 import test_collection_owner as fixtures
 import split_control as split
@@ -142,7 +144,7 @@ def test_arm_smoother_consumes_seven_angle_ack_without_any_jaw_event():
     assert motion[1][0] > motion[0][0]
 
 def test_posforce_write_ack_is_never_a_mode_readback():
-    import time
+    from itertools import count
     import pytest
     from dora_openarm.left_reply_audit import NativeReplyAudit, SafetyFault
     for include_readback in (True, False):
@@ -150,14 +152,14 @@ def test_posforce_write_ack_is_never_a_mode_readback():
         audit.sdk = fixtures.native.sdk
         audit.sock = object()
         audit.expected_modes = (1,)*7+(4,)
-        audit.monotonic = time.monotonic
-        audit.clock_ns = time.time_ns
+        audit.monotonic = count(0., .001).__next__
+        audit.clock_ns = count(1_000_000, 10_000).__next__
         frames = [(7, bytes.fromhex("0800550a04000000"))]
         frames += [(i, bytes([i+1,0,0x33,10,v,0,0,0])) for i,v in enumerate(audit.expected_modes)
                    if i != 7 or include_readback]
         def receive():
             if frames:
-                return (*frames.pop(0), time.time_ns())
+                return (*frames.pop(0), audit.clock_ns())
         audit._receive = receive
         with patch("dora_openarm.left_reply_audit.select.select", return_value=([audit.sock],[],[])):
             if include_readback:
@@ -194,7 +196,8 @@ def test_active_jaw_speed_check_after_closing():
     arm.jaw_goal, arm._jaw_direction = .0757, -1
     q = np.array([.1, -.1, .2, .8, .1, 0., -.1, arm.jaw_goal])
     state = dict(qpos=q, qvel=np.zeros(8), qtorque=np.zeros(8))
-    sample = SimpleNamespace(values=())
+    arm.rates = split.Rates()
+    sample = SimpleNamespace(values=(), receipt_ns=(1,)*8)
     arm.group_feedback = SimpleNamespace(poll=lambda *_: sample)
     arm._state_from_motor_values = lambda _: state
     for speed in (.124542, -.20, .20):
@@ -294,3 +297,118 @@ def test_episode25_expired_source_drops_unsent_step_and_ack_supplies_fresh_encod
         bus = Bus(events())
         with patch.object(split.time, "time_ns", side_effect=lambda: clock[0]):
             smoother.run(bus, target_limits())
+
+
+def test_speed_feedforward_is_limited_and_never_replayed():
+    meta = {key: 1.0 for key in split.DQ_FIELDS}
+    meta["vr_speed_percent"] = 10
+    step = np.array([.001, -.001, 0., .001, .001, .001, .001])
+    dq = split.reference_velocity(meta, step)
+    assert dq[0] == pytest.approx(np.deg2rad(.29))
+    assert dq[1] == dq[2] == 0 and dq[3] == pytest.approx(np.deg2rad(.19))
+    for invalid in ({}, dict(meta, vr_dq1=float("nan")), dict(meta, vr_speed_percent=50)):
+        assert not split.reference_velocity(invalid, step).any()
+
+
+def test_vr_mit_velocity_reaches_only_fresh_arm_commands():
+    from openarm_motor_manager import Arm
+    from openarm_motor_manager.telemetry import snapshot
+    with patch.object(fixtures, "Can", SplitCan), patch.object(fixtures.native.Config, "gripper", True), \
+            patch.object(fixtures, "Audit", ModeAudit), patch.object(fixtures.follower, "TeleopDriver", \
+            split.SplitTeleopDriver), fixtures.collection_owner() as owner:
+        driver = owner.arm
+        driver.vr_mode = True
+        arm = Arm("left", split.SplitSession(lambda: driver, lambda *args: None))
+        arm.enable_all()
+        arm.handle("tick")
+        arm.handle("tick")
+        observe = driver.gravity.observe
+        driver.gravity.observe = lambda q, s, v, arm_only: observe(q, s, v)
+        stamp = split.time.time_ns()
+        driver.group_feedback.stamps[:] = [stamp]*8
+        meta = dict(start_epoch=driver.epoch, command_time_ns=stamp, sample_time_ns=stamp,
+                    command_seq=1, target_seq=1, vr_until_ns=split.time.monotonic_ns()+100_000_000,
+                    vr_speed_percent=100, **{key: .005 for key in split.DQ_FIELDS})
+        # J1 has less headroom than half a velocity bin after the mapped PD effort.
+        driver.plan = fixtures.replace(driver.plan, torque_limits=(.015, *driver.plan.torque_limits[1:]))
+        driver.last_command_time_s -= .02
+        assert arm.move_joints_mit(driver.physical_target[:7]+.0001, **meta)
+        packet = owner.can.arm.sends[-1]
+        assert len(packet) == 7 and packet[0].dq == 0.
+        assert all(p.dq == pytest.approx(.005) for p in packet[1:])
+        assert not driver.command_dq.any()
+        assert packet[1].tau != 0
+        arm.handle("jaw_target", driver.jaw_reference, dict(meta, command_seq=2,
+                                                           vr_hold=True, vr_hold_reason="input"))
+        driver.last_command_time_s -= .02
+        driver.group_feedback.values = [split.AxisState(q, 0., 0., 20, 20, 1) for q in owner.can.q]
+        driver.group_feedback.stamps[:] = [split.time.time_ns()]*8
+        assert not arm.move_joints_mit(driver.physical_target[:7]+.0001, **dict(meta, command_seq=2))
+        assert len(owner.can.arm.sends) >= 2
+        assert all(p.dq == 0 for p in owner.can.arm.sends[-1])
+        data = snapshot(arm)
+        assert data["hz"]["arm_control"] == 2 and data["hz"]["jaw_control"] == 0
+        assert data["fault"]["kind"] == "input" and len(data["motors"]) == 8
+
+
+def test_jaw_contact_freezes_then_latches_only_on_new_feedback_and_releases_on_open():
+    driver = object.__new__(split.SplitTeleopDriver)
+    driver.active_deadline = float("inf")
+    driver.vr_mode = True
+    driver.vr_jaw_until = split.time.monotonic_ns() + 1_000_000_000
+    driver.jaw_reference, driver.jaw_goal, driver.jaw_velocity = .4, .1, -.01
+    driver.last_command, driver.physical_target = np.zeros(8), np.zeros(8)
+    driver.contact, driver.rates = split.JawContact(1.), split.Rates()
+    refs = []
+    driver._send_gripper_position = refs.append
+
+    def tick(stamp, torque):
+        driver.jaw_sent_at = split.time.monotonic() - .02
+        state = {"qpos": np.r_[np.zeros(7), .401], "qtorque": np.r_[np.zeros(7), torque]}
+        driver.group_state = lambda group: (SimpleNamespace(receipt_ns=(stamp,)*8), state)
+        driver.jaw_tick()
+
+    tick(1, -1.)
+    tick(1, -1.1)
+    assert refs == [.4, .4] and not driver.contact.latched and driver.jaw_velocity == 0
+    tick(2, -.9)
+    assert refs[-1] < .4 and driver.jaw_state == "closing"
+    frozen = refs[-1]
+    tick(3, -1.1)
+    tick(4, -1.1)
+    tick(5, -.1)
+    assert refs[-3:] == [frozen]*3 and driver.jaw_state == "contact"
+    driver.jaw_goal = .55
+    tick(6, -.1)
+    assert refs[-1] > frozen and driver.jaw_state == "opening" and not driver.contact.latched
+    driver.vr_jaw_until = 0
+    tick(7, -.1)
+    assert refs[-1] == refs[-2] and driver.jaw_state == "holding"
+
+
+def test_rates_require_unique_complete_feedback_and_successful_writes(monkeypatch):
+    now = [100]
+    monkeypatch.setattr(split.time, "monotonic_ns", lambda: now[0])
+    rates = split.Rates()
+    rates.received("arm", (10,)*7)
+    rates.received("arm", (10,)*7)
+    rates.received("arm", (11,)*6 + (10,))
+    rates.received("arm", (11,)*7)
+    rates.received("jaw", (10,))
+    rates.sent("jaw")
+    assert rates.read() == dict(arm_feedback=2, arm_control=0, jaw_feedback=1, jaw_control=1)
+    now[0] += 1_000_000_000
+    assert not any(rates.read().values())
+
+
+def test_fault_levels_distinguish_holds_and_latched_stops():
+    from openarm_motor_manager import errors
+    from openarm_motor_manager.telemetry import fault_status
+    assert fault_status("active", None, [], "idle")["level"] == "normal"
+    assert fault_status("active", None, [], "input")["level"] == "hold"
+    assert fault_status("active", None, [2, 8], "input")["kind"] == "feedback"
+    for error, kind in [(errors.TorqueLimitError("J8", joint=8), "load"),
+                        (errors.CANTimeoutError("CAN"), "communication"),
+                        (errors.MotorTimeoutError("missing", joints=(2, 8)), "feedback")]:
+        fault = fault_status("stop_unconfirmed", error, [1], "input")
+        assert (fault["level"], fault["kind"], fault["joints"]) == ("stop", kind, error.joints)

@@ -1,0 +1,17 @@
+{
+  "support_height_m": 0.125,
+  "platform_front_from_initial_tcp_m": 0.215,
+  "bottle_diameter_m": 0.065,
+  "bottle_height_m": 0.2,
+  "bottle_forward_from_initial_tcp_m": 0.25,
+  "initial_tcp_base_m": [
+    0.028477084383999145,
+    0.15284528245500298,
+    -0.5696502187811047
+  ],
+  "task_profile": "supported_bottle_j1_5p5_j4_4p5_v1",
+  "source": "operator measurements; approximate tabletop registration",
+  "horizontal_inflation_m": 0.01,
+  "vertical_inflation_m": 0.034,
+  "bottle_horizontal_inflation_m": 0.015
+}

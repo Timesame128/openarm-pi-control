@@ -1,0 +1,97 @@
+# All motion commands originate at the local VR node. CAN remains owned by follower-left.
+nodes:
+  - id: follower-left
+    path: /usr/bin/env
+    args: python collection/follower.py --vr
+    inputs:
+      command: vr/command
+      finish_return: vr/finish_return
+      jaw_target: vr/jaw_target
+      jaw_tick:
+        source: dora/timer/millis/20
+        queue_size: 1
+      move_position: smoother/move_position_right
+      request_position:
+        source: dora/timer/millis/100
+        queue_size: 1
+      tick:
+        source: dora/timer/millis/20
+        queue_size: 1
+    outputs: [position, arm_position, smoother_position, jaw_position, action, status, session, dispatch_ack, telemetry]
+  - id: vr
+    path: /usr/bin/env
+    args: python collection/vr_node.py
+    env:
+      DIRECTORY: ${OPENARM_DATASETS_DIR:-datasets}
+      NAME: ${OPENARM_VR_DATASET:-left_arm_vr_rgb_dual}
+    inputs:
+      session: follower-left/session
+      telemetry:
+        source: follower-left/telemetry
+        queue_size: 1
+      current_position:
+        # Share fresh encoder samples with the 50 Hz smoother. Recording stays at 10 Hz.
+        source: follower-left/smoother_position
+        queue_size: 1
+      jaw_position:
+        source: follower-left/jaw_position
+        queue_size: 1
+      tick:
+        source: dora/timer/millis/20
+        queue_size: 1
+      camera_main:
+        source: camera-main/image
+        queue_size: 1
+      camera_wrist_left:
+        source: camera-wrist-left/image
+        queue_size: 1
+      record_result: recorder/result
+    outputs: [command, finish_return, target_position, jaw_target, record_command]
+  - id: smoother
+    path: /usr/bin/env
+    args: python collection/arm_smoother.py --vr
+    inputs:
+      dispatch_ack: follower-left/dispatch_ack
+      current_position:
+        source: follower-left/smoother_position
+        queue_size: 1
+      target_position: vr/target_position
+      session: follower-left/session
+      finish_return: vr/finish_return
+      tick:
+        source: dora/timer/millis/20
+        queue_size: 1
+    outputs: [move_position_right, status]
+  - id: camera-wrist-left
+    path: /usr/bin/env
+    args: python collection/wrist_camera.py
+    inputs:
+      tick:
+        source: dora/timer/millis/100
+        queue_size: 1
+    outputs: [image]
+  - id: camera-main
+    path: /usr/bin/env
+    args: python collection/wrist_camera.py --view main
+    env:
+      CAPTURE_FPS: "15"
+    inputs:
+      tick:
+        source: dora/timer/millis/66
+        queue_size: 1
+    outputs: [image]
+  - id: recorder
+    path: /usr/bin/env
+    args: python collection/recorder.py
+    env:
+      DIRECTORY: ${OPENARM_DATASETS_DIR:-datasets}
+      NAME: ${OPENARM_VR_DATASET:-left_arm_vr_rgb_dual}
+      METADATA_FILE: collection/vr_metadata.yaml
+      OPERATION_TYPE: teleop
+    inputs:
+      command: vr/record_command
+      arm_left_action: follower-left/action
+      arm_left_observation: follower-left/position
+      camera_main: camera-main/image
+      camera_wrist_left: camera-wrist-left/image
+    outputs: [result]

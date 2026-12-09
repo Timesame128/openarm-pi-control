@@ -1,6 +1,7 @@
 """Full-resolution camera recording in a separate, device-free encoder process."""
 from openarm_control.paths import REPO_ROOT
 import json
+import os
 import multiprocessing as mp
 from pathlib import Path
 import queue
@@ -10,7 +11,8 @@ import sys
 
 
 def latest_video_directory():
-    return REPO_ROOT/'videos/latest'
+    root = Path(os.environ.get('OPENARM_VIDEO_ROOT') or REPO_ROOT/'videos')
+    return root/'latest'
 
 
 def prepare_latest_video_directory():

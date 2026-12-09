@@ -148,16 +148,16 @@ stop:
 left_safe:
   hardware_enabled: true
   support_plan: null
-  # 2026-11-24 本机标定复核：沿用左臂七轴官方标定及 pi_left_frame_gripper_20261020/gripper_fullstroke.json 的 J8 端点。现场确认硬件未拆换、零位未改。
+  # 2026-11-24 本机标定复核：沿用左臂七轴官方标定及 source/config/export-runtime/pi_left_libero_contract_20261020/gripper_fullstroke.json 的 J8 端点。现场确认硬件未拆换、零位未改。
   calibration_verified: true
-  active_duration_s: null  # Full keyboard teaching ends on the operator's return request.
+  active_duration_s: null  # VR teaching ends on the operator's return request.
   max_offset_rad: 0.05
   notes: PREPARATION ONLY. Original example zero offsets and PD gains are not calibration
     or load-support proof. No hardware qualification is implied.
 
 # Fixed gains and zero arm feedforward precede the 2 s gravity handover.
 # The collection driver sends J8 position and a per-unit current limit.
-keyboard_support_plan: &keyboard_support_plan
+vr_support_plan:
   seed_kps: *desktop_kps
   hold_kps: *desktop_kps
   seed_kds: *desktop_kds
@@ -168,15 +168,16 @@ keyboard_support_plan: &keyboard_support_plan
   # feedforward. J8 uses the collection driver's Nm-to-POS_FORCE conversion.
   torque_limits: [20.0, 20.0, 9.0, 9.0, 3.0, 3.0, 3.0, *j8_request_nm]
   gripper_feedback_limit_nm: 2.50
+  # Stop advancing on closing contact. The independent feedback stop remains 2.50 Nm.
+  gripper_contact_torque_nm: 1.00
   ramp_steps: 2  # Two native feedback/hold cycles at identical gains and zero FF.
-  calibration_reference: /home/timesame/openarm_reproduce_20261017/pi_left_joint_calibration_20261020/official_joint_calibration.json
+  calibration_reference: /home/timesame/openarm-pi-control/config/field-calibration/official_joint_calibration.json
   loaded_support_reference: null
   fault_handoff_reference: null
 
-# Hand guidance, playback and final hold inherit the same torque_limits.
-# A field copy requires its own loaded-support and stop-handoff references.
-drag_support_plan:
-  <<: *keyboard_support_plan
-  gripper_contact_torque_nm: 1.00
-  loaded_support_reference: null
-  fault_handoff_reference: null
+# 上次操作人提供的空爪方案。仅在桌面核对本次现场并确认后用于该任务。
+vr_empty_defaults:
+  dataset: left_arm_vr_empty
+  prompt: 左臂空爪移动、夹爪开合并回到起点，不抓取物体。
+  support: 保留腕相机和夹爪，不抓物。左臂前方木质承托架据报承重约 20 kg，覆盖本次运动和回程，停用后能稳定承重。
+  handoff: 突然失去扭矩时由木架承接，无需伸手接住。正常停用前回到接近自然下落的姿态，由专业人员负责承托交接。

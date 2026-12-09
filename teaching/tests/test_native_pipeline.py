@@ -1,4 +1,4 @@
-"""Offline ONLY: original native callbacks/solver with fake Tk, Dora, Arrow, QP.
+"""Offline ONLY: original native callbacks/solver with fake Dora, Arrow, QP.
 Real NumPy smoother arithmetic. No CAN modules imported. No GUI or model runtime.
 """
 import ast
@@ -16,7 +16,6 @@ import numpy as np
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "nodes/dora-openarm-keyboard/src"))
 EPOCH = "offline-epoch-A"
 POSE = [.3,.1,.2,1.,0.,0.,0.,-.2]
 Q = [0.,-.1,0.,.5,0.,0.,0.,-.2]
@@ -65,40 +64,6 @@ class Node:
             else: yield item
     def sent(self,name): return [x for x in self.outputs if x[0]==name]
 
-class Widget:
-    def __init__(self,*args,**kwargs): self.text=kwargs.get("text")
-    def pack(self,**kwargs): pass
-    def config(self,**kwargs): self.text=kwargs.get("text",self.text)
-class Button(Widget):
-    def __init__(self, root, *, command, state, **kwargs):
-        super().__init__(root, **kwargs)
-        root.button = self
-        self.command, self.state = command, state
-    def config(self, *, state):
-        self.state = state
-    def invoke(self):
-        if self.state == "normal":
-            self.command()
-class Tk(Widget):
-    current=None
-    def __init__(self): Tk.current=self;self.bindings={};self.protocols={};self.jobs={};self.nextid=0
-    def title(self,*a):pass
-    def geometry(self,*a):pass
-    def bind(self,name,fn):self.bindings[name]=fn
-    def protocol(self,name,fn):self.protocols[name]=fn
-    def focus_force(self):pass
-    def update_idletasks(self):pass
-    def update(self):pass
-    def destroy(self):pass
-    def after(self,delay,fn):self.nextid+=1;self.jobs[self.nextid]=fn;return self.nextid
-    def after_cancel(self,id):self.jobs.pop(id,None)
-    def flush(self):
-        jobs=list(self.jobs.values());self.jobs.clear()
-        for fn in jobs:fn()
-def press(key,state=0): Tk.current.bindings["<KeyPress>"](types.SimpleNamespace(keysym=key,state=state))
-def release(key): Tk.current.bindings["<KeyRelease>"](types.SimpleNamespace(keysym=key));Tk.current.flush()
-def key(keyname,state=0):return lambda:press(keyname,state)
-
 def fake_kinematics():
     m=types.ModuleType("openarm_control")
     class Kinematics:
@@ -122,69 +87,17 @@ def fake_kinematics():
 
 @contextlib.contextmanager
 def loaded(relative,node,kin=None):
-    tk=types.ModuleType("tkinter");tk.Tk=Tk;tk.Label=Widget;tk.Button=Button;tk.TclError=RuntimeError
     dora=types.ModuleType("dora");dora.Node=lambda:node
-    modules={"pyarrow":PA,"dora":dora,"tkinter":tk}
+    modules={"pyarrow":PA,"dora":dora}
     if kin: modules['openarm_control']=kin
     with patch.dict(sys.modules,modules):
         spec=importlib.util.spec_from_file_location("native_under_test",ROOT/relative)
         m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
         with contextlib.redirect_stdout(io.StringIO()):yield m
 
-KB='nodes/dora-openarm-keyboard/src/dora_openarm_keyboard/main.py'
 IK='nodes/dora-openarm-kinematics/src/dora_openarm_kinematics/ik.py'
 FK='nodes/dora-openarm-kinematics/src/dora_openarm_kinematics/fk.py'
 SM='nodes/dora-openarm-smoother/src/dora_openarm_smoother/main.py'
-
-def keyboard_prefix():return [session('idle', ''),event('ui_tick'),key('Return'),session(),event('captured_pose','pose',POSE),event('initial_pose','pose',POSE),event('current_position','qpos',Q)]
-def echo_ik(node):
-    def echo():
-        out=node.sent('target_right')[-1];return event('ik_position_right','qpos',Q,out[2])
-    return echo
-
-class KeyboardTests(unittest.TestCase):
-    def run_kb(self,script):
-        node=Node(script)
-        with loaded(KB,node) as m:m.main()
-        return node
-    def test_w_is_x_5mm_no_repeat_and_no_release_return(self):
-        script=keyboard_prefix()+[key('w'),key('w'),lambda:release('w')]
-        n=self.run_kb(script)
-        self.assertEqual(len(n.sent('command')),1)
-        self.assertEqual(len(n.sent('target_right')),1)
-        self.assertAlmostEqual(n.sent('target_right')[0][1][0]['pose'][0]-POSE[0],.005)
-        self.assertEqual(n.sent('target_right')[0][1][0]['pose'][3:],POSE[3:])
-        self.assertEqual(len(n.sent('finish_return')),1) # finalizer only, never release
-    def test_r_is_z_5mm_and_modes_gripper_rotation_disabled(self):
-        n=self.run_kb(keyboard_prefix()+[key('0',4),key('1',4),key('2',4)]+[key(k) for k in 'ghikjl']+[key('r')])
-        self.assertEqual(len(n.sent('target_right')),1)
-        self.assertAlmostEqual(n.sent('target_right')[0][1][0]['pose'][2]-POSE[2],.005)
-        self.assertNotIn('<Control-Key-0>',Tk.current.bindings)
-        self.assertEqual(n.sent('move_position_right'),[])
-    def test_pending_and_total_envelope_do_not_queue(self):
-        n=Node([]);n.script=keyboard_prefix()+[key('w'),echo_ik(n),lambda:release('w'),key('w')]
-        with loaded(KB,n) as m:m.main()
-        self.assertEqual(len(n.sent('target_right')),1)
-        self.assertEqual(len(n.sent('move_position_right')),1)
-    def test_epoch_mismatch_cannot_forward_ik(self):
-        n=self.run_kb(keyboard_prefix()+[key('w'),event('ik_position_right','qpos',Q,metadata(epoch='old'))])
-        self.assertEqual(n.sent('move_position_right'),[])
-    def test_stale_pose_no_target(self):
-        n=self.run_kb([session(),event('initial_pose','pose',POSE,metadata(age_ns=1_000_000_000)),event('current_position','qpos',Q),key('w')])
-        self.assertEqual(n.sent('target_right'),[])
-    def test_close_and_escape_explicit_finish_once(self):
-        for action in (key('Escape'),lambda:Tk.current.protocols['WM_DELETE_WINDOW']()):
-            n=self.run_kb(keyboard_prefix()+[action,key('w')])
-            self.assertEqual(len(n.sent('finish_return')),1)
-            self.assertEqual(n.sent('finish_return')[0][2]['start_epoch'],EPOCH)
-            self.assertEqual(n.sent('target_right'),[])
-    def test_stop_latches_old_and_new_epoch(self):
-        n=self.run_kb(keyboard_prefix()+[session('returning'),session(),session(epoch='new'),key('w')])
-        self.assertEqual(n.sent('target_right'),[])
-    def test_x11_repeat_press_cancels_delayed_release(self):
-        def x11_release():Tk.current.bindings['<KeyRelease>'](types.SimpleNamespace(keysym='w'))
-        n=self.run_kb(keyboard_prefix()+[key('w'),x11_release,key('w')])
-        self.assertEqual(len(n.sent('target_right')),1)
 
 class NativeNodeTests(unittest.TestCase):
     def test_ik_left_sync_then_single_solve(self):
@@ -325,13 +238,6 @@ class NativeSolverTests(unittest.TestCase):
         r,calls,q=self.solver(True);self.assertIsNone(r);self.assertTrue(np.all(q==0))
 
 class ConfigurationTests(unittest.TestCase):
-    def test_left_graph_no_build_hooks_or_right_follower(self):
-        y=yaml.safe_load((ROOT/'dataflow-left-cartesian.yaml').read_text());nodes={x['id']:x for x in y['nodes']}
-        self.assertEqual(set(nodes),{'follower-left','fk','ik','keyboard','smoother'})
-        self.assertTrue(all('build' not in x for x in nodes.values()))
-        self.assertIn('--profile left-safe',nodes['follower-left']['args']);self.assertNotIn('--start-on-startup',nodes['follower-left']['args'])
-        self.assertEqual(nodes['ik']['inputs']['target_left'],'keyboard/target_right')
-        self.assertEqual(nodes['keyboard']['inputs']['ik_position_right'],'ik/position_left')
     def test_native_profile_preserves_calibration_limits_and_requires_site_handoff(self):
         original=yaml.safe_load((ROOT/'lib/openarm_driver/src/openarm_driver/configs/openarm_cell_higher_pd_zero_offset.yaml').read_text())
         config=yaml.safe_load((ROOT/'configs/left-safe-native.yaml').read_text())
@@ -341,9 +247,8 @@ class ConfigurationTests(unittest.TestCase):
         self.assertEqual(config['start']['moves'],[]);self.assertEqual(config['stop']['moves'],[])
         self.assertTrue(config['left_safe']['hardware_enabled'])
         self.assertTrue(config['left_safe']['calibration_verified'])
-        for name in ('keyboard_support_plan', 'drag_support_plan'):
-            self.assertIsNone(config[name]['loaded_support_reference'])
-            self.assertIsNone(config[name]['fault_handoff_reference'])
+        self.assertIsNone(config['vr_support_plan']['loaded_support_reference'])
+        self.assertIsNone(config['vr_support_plan']['fault_handoff_reference'])
         self.assertIsNone(config['left_safe']['support_plan'])
         self.assertEqual(config['can_interface']['left_arm'],'can1')
         self.assertTrue(all(x<=.001 for x in config['joint_delta_position_limits']))

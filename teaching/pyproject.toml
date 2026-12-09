@@ -2,12 +2,11 @@
 name = "dora-left-native"
 version = "0.1.0"
 requires-python = "==3.12.*"
-dependencies = ["dora-rs-cli==1.0.1", "dora-rs==1.0.1", "pyarrow==25.0.1", "dora-openarm", "dora-openarm-keyboard", "dora-openarm-kinematics", "dora-openarm-smoother", "openarm-driver==0.5.1", "openarm-control==0.4.0", "openarm-mujoco", "Pillow", "scipy", "filelock", "fastapi[standard]>=0.141.1", "uvicorn", "jinja2", "opencv-python", "PyYAML"]
+dependencies = ["dora-rs-cli==1.0.1", "dora-rs==1.0.1", "pyarrow==25.0.1", "dora-openarm", "dora-openarm-kinematics", "dora-openarm-smoother", "openarm-driver==0.5.1", "openarm-control==0.4.0", "openarm-mujoco", "Pillow", "scipy", "filelock", "fastapi[standard]>=0.141.1", "uvicorn", "opencv-python", "PyYAML"]
 [tool.uv]
 package = false
 [tool.uv.sources]
 dora-openarm = { path = "nodes/dora-openarm", editable = true }
-dora-openarm-keyboard = { path = "nodes/dora-openarm-keyboard", editable = true }
 dora-openarm-kinematics = { path = "nodes/dora-openarm-kinematics", editable = true }
 dora-openarm-smoother = { path = "nodes/dora-openarm-smoother", editable = true }
 openarm-driver = { path = "lib/openarm_driver", editable = true }

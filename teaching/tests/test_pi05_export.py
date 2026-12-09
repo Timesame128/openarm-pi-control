@@ -9,7 +9,7 @@ import numpy as np
 from PIL import Image
 import pyarrow.parquet as pq
 
-from test_left_collection import ROOT, native_events, record
+from test_left_collection import native_events, record
 from export_pi05 import STEP_NS, aligned_runs, export_dataset
 
 
@@ -27,25 +27,6 @@ class TestEncoder:
 
 
 class Pi05ExportTests(unittest.TestCase):
-    def test_named_drag_task_survives_recording_resume_and_export(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            name = "海绵 放托盘"
-            prompt = "把海绵放到托盘上。"
-            options = dict(NAME=name, OPENARM_DRAG_DATASET_NAME=name,
-                           METADATA_FILE=str(ROOT / "collection/drag_metadata.yaml"))
-            dataset = record(root, native_events(), **options, OPENARM_DRAG_TASK_PROMPT=prompt)
-            self.assertEqual(dataset, root / name)
-            before = (dataset / "metadata.yaml").read_bytes()
-            record(root, [], **options)
-            with self.assertRaisesRegex(ValueError, "已登记任务"):
-                record(root, [], **options, OPENARM_DRAG_TASK_PROMPT="把海绵递过来。")
-            self.assertEqual((dataset / "metadata.yaml").read_bytes(), before)
-            output = root / "训练 导出"
-            export_dataset(dataset, output, TestEncoder())
-            self.assertEqual(json.loads((output / "meta/tasks.jsonl").read_text(encoding="utf-8")),
-                             {"task_index": 0, "task": prompt})
-
     def test_dual_camera_recording_to_lerobot(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

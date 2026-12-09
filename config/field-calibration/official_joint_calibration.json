@@ -1,0 +1,52 @@
+{
+  "schema": "openarm_left_pi_calibration_v1",
+  "arm_side": "left",
+  "joint_names": [
+    "openarm_left_joint1",
+    "openarm_left_joint2",
+    "openarm_left_joint3",
+    "openarm_left_joint4",
+    "openarm_left_joint5",
+    "openarm_left_joint6",
+    "openarm_left_joint7"
+  ],
+  "motor_sign": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+  ],
+  "motor_offset_rad": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "arm_zero_and_direction_verified": true,
+  "policy_from_arm_base_matrix": null,
+  "openarm_tcp_to_policy_eef_matrix": null,
+  "frame_alignment_verified": false,
+  "gripper_samples": [],
+  "gripper_aperture_verified": false,
+  "notes": "Inherited the existing official left-arm calibrated motor-zero convention after direct operator confirmation. Joint directions follow the official URDF and official ROS2 raw-position convention. No motors were moved or re-zeroed. Task/world and tool frames remain unverified; gripper execution mapping remains incomplete.",
+  "reuse_provenance": {
+    "mode": "official_peer_calibrated_motor_zero_convention",
+    "source_config": "/home/timesame/openarm_reproduce_20261017/OpenArmVisionGrasping/06_data_collection/dora-openarm-data-collection/lib/openarm_driver/src/openarm_driver/configs/openarm_cell_higher_pd_zero_offset.yaml",
+    "peer_feedback_equation": "model_joint = raw_motor - joint_offsets",
+    "adapter_equation": "model_joint = motor_sign * raw_motor + motor_offset_rad",
+    "official_ros_feedback_source": "/home/timesame/ros2_ws/src/openarm_ros2/openarm_hardware/src/openarm_simple_hardware.cpp:262",
+    "software_convention_reused": true,
+    "current_left_arm_hardware_calibration_history_confirmed": true,
+    "no_motor_zero_writes": true,
+    "no_hardware_motion": true,
+    "confirmation_file": "/home/timesame/openarm_reproduce_20261017/pi_left_joint_calibration_20261020/official_zero_operator_confirmation_20261020.json",
+    "verification_basis": "operator_confirmed_prior_official_calibration_and_unchanged_hardware",
+    "precision_remeasured_this_session": false
+  }
+}

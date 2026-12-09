@@ -17,3 +17,4 @@ openarm-control = "openarm_control.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+include = ["openarm_control", "openarm_control.*"]

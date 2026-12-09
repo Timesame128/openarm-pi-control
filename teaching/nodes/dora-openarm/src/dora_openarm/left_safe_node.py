@@ -9,6 +9,7 @@ class NativeLeftSession:
         self.factory = factory
         self.emit = emit
         self.arm = None
+        self.last_error = None
         self.start_seen = False
         self._last_phase = None
         self.emit("session", {"start_epoch": "", "phase": "idle", "detail": "",
@@ -65,7 +66,7 @@ class NativeLeftSession:
                 self.arm.finish_return(metadata.get("start_epoch"))
             elif event_id == "move_position":
                 if self.arm is None:
-                    raise SafetyFault("Motion before explicit start")
+                    raise SafetyFault("Motion before explicit start", code="disabled")
                 accepted = self.arm.send_position(value, start_epoch=metadata.get("start_epoch"),
                                                   command_seq=metadata.get("command_seq"),
                                                   command_time_ns=metadata.get("command_time_ns"),
@@ -81,6 +82,7 @@ class NativeLeftSession:
             # INPUT_CLOSED is not a finish/disable request. Timer remains active.
             self.session()
         except Exception as exc:
+            self.last_error = self.last_error or exc
             if self.arm is not None:
                 self.arm.abort(str(exc))
                 self.session()
@@ -112,7 +114,7 @@ def run(args):
                           "left_safe.hardware_enabled are both required")
     if settings.get("calibration_verified") is not True:
         raise SafetyFault("Hardware entry blocked: current left offsets/limits "
-                          "and physical workspace have not been verified")
+                          "and physical workspace have not been verified", code="calibration")
     plan_data = settings.get("support_plan")
     if not isinstance(plan_data, dict):
         raise SafetyFault("Hardware entry blocked: calibrated offsets, loaded-pose support "

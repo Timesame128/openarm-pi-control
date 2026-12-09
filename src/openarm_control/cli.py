@@ -2,10 +2,12 @@
 import argparse
 import json
 import os
+import sys
 from pathlib import Path
 
-from openarm_control.paths import CONFIG_ROOT
 from openarm_control.validation.baseline import verify_manifest
+from openarm_control.runtime.review_inputs import FIELD_REVIEW
+from openarm_control.validation.field_diagnostics import FIELD_COMMANDS, default_policy_manifest, field_manifest, run_field_command
 
 
 def main():
@@ -17,10 +19,10 @@ def main():
     query.add_argument('--output', type=Path, required=True)
     query.add_argument('--duration-s', type=float, default=3.)
     prepare = commands.add_parser('prepare-task-runtime', help='Bind reviewed task inputs; no hardware I/O')
-    for name in ('p1-review', 'pose-state', 'output', 'task'):
+    prepare.add_argument('--p1-review', type=Path, default=FIELD_REVIEW, help='P1 model review directory (default: installed field qualification)')
+    for name in ('pose-state', 'output', 'task'):
         prepare.add_argument('--'+name, type=Path, required=True)
     prepare.add_argument('--scene-context', type=Path)
-    prepare.add_argument('--keyboard-profile', type=Path, help='Bind explicit local keyboard profile instead of the default policy source')
     run = commands.add_parser('run-task-runtime', help='Run one prepared task with its explicit authorization')
     for name in ('preparation', 'output', 'authorization'):
         run.add_argument('--'+name, type=Path, required=True)
@@ -51,8 +53,12 @@ def main():
         dora_replay.add_argument('--'+name, type=Path, required=True)
     dora_replay.add_argument('--episode-id', required=True)
     dora_replay.add_argument('--task', required=True)
+    for name, description in FIELD_COMMANDS.items():
+        commands.add_parser(name, help=description, add_help=False)
+    if len(sys.argv) > 1 and sys.argv[1] in FIELD_COMMANDS:
+        return run_field_command(sys.argv[1])
     for command in (baseline, query, prepare, run):
-        command.add_argument('--manifest', type=Path, default=CONFIG_ROOT/'baseline_manifest.json')
+        command.add_argument('--manifest', type=field_manifest, default=default_policy_manifest())
     args = parser.parse_args()
     if args.command == 'save-videos':
         from openarm_control.recording.video_recording import save_latest_videos
@@ -88,7 +94,7 @@ def main():
         if result['passed'] and args.command == 'prepare-task-runtime':
             from openarm_control.runtime.active_runtime import prepare_active_runtime
             result = prepare_active_runtime(args.manifest, args.p1_review, args.pose_state, args.output,
-                task_configuration=args.task, scene_context=args.scene_context, keyboard_profile=args.keyboard_profile)
+                task_configuration=args.task, scene_context=args.scene_context)
         elif result['passed'] and args.command == 'preflight-can-readonly':
             from openarm_control.hardware.can_preflight import preflight_can_readonly
             result = preflight_can_readonly(manifest=args.manifest, output=args.output, duration_s=args.duration_s)
