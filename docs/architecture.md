@@ -1,23 +1,23 @@
-# 模块接口与分工
+# 左臂控制链与目录
 
-目前的遥操输入来自 [PICO VR 示教](../teaching/README.md)，键盘与手拖控制已停用。
+现场策略入口是 `tools/field-policy.sh`。它使用 `runtime/site/` 中的 Python 加载 `openarm_control/`，将现场数据目录作为工作目录。PICO VR 示教和训练数据导出由 `teaching/` 提供。[策略启动脚本](../tools/field-policy.sh) · [示教工作区](../teaching/README.md)
 
-| 模块 | 主要入口 | 输入 → 输出 |
-|---|---|---|
-| sensing | OwnerCameraSource、publish_snapshot | 双路RGB、实测状态 → 不可变观测、源时间戳 |
-| policy | ActivePolicyPipeline、FreshRollingShadow | 观测和提示 → 10×7动作块、逐行动作和来源 |
-| motion | ContinuousReference、CausalReferenceCandidate | 末端动作、实测状态 → 连续关节q/v及100ms多项式参考 |
-| servo | RuntimeActuationCore | 参考、反馈、承载模型 → MIT编码与预算检查 |
-| hardware | NativeLeftDevice | 编码包 → CAN；反馈帧 → 八轴实测状态与内核时间戳 |
-| runtime | RuntimeOwner、PickBottleTask | 准备和授权 → 定位、接近、夹持、抬升及停机状态 |
-| recording | BoundedRecorder、MainVideoRecorder | 原始事件和图像 → 日志、录像、参考回放 |
+## 一拍策略动作如何闭环
 
-runtime/bundle.py从旧离线验证脚本中抽出运行所需的装配函数；运行模块不再导入测试运行器。simulation提供假设备及离线装配。
+| 顺序 | 模块与入口 | 输入与输出 |
+| --- | --- | --- |
+| 1 | `sensing` 的 `OwnerCameraSource`、`publish_snapshot` | 主相机和腕相机 RGB、同一所有者的八轴实测状态，组成带原始时间戳的观测。 |
+| 2 | `policy` 的 `ActivePolicyPipeline`、`FreshRollingShadow` | 观测和任务提示送入策略，返回 10 × 7 的动作块。每行动作保留批次、行号及观测时间。 |
+| 3 | `motion` 的 `ContinuousReference` | 结合目标动作、实测状态、坐标变换、IK 和约束，算出关节位置、速度及 100 ms 前向参考。 |
+| 4 | `servo` 的 `RuntimeActuationCore` | 结合参考、反馈和承载模型，检查输出预算并编码 MIT 包。 |
+| 5 | `hardware` 的 `NativeLeftDevice` | 唯一 CAN 所有者发包，接收八轴位置、速度、力矩、状态码和逐轴时间戳。新反馈进入下一拍。 |
 
-观测分别保存模型状态与原始八轴角度。π动作保留原始七维定义、序号、行号、观测和接收时间；执行层使用原坐标与工具变换。参考包含关节q/v、加速度或多项式窗口、来源及有效期。反馈包含八轴q、速度、力矩、状态码、逐轴时间戳、会话和世代。
+`runtime` 中的 `RuntimeOwner` 管理会话、准备和授权，`PickBottleTask` 管理接近、夹持、抬升等任务阶段。`runtime/bundle.py` 负责装配，`simulation/` 提供假设备和离线装配。`recording/` 保存事件、录像及参考回放。[控制包](../openarm_control/) · [任务装配](../openarm_control/runtime/bundle.py)
 
-策略有效期900ms，前向参考窗及本地反馈/控制检查沿用100ms，几何距离和输出参数沿用原实现。CAN由唯一所有者发送。接口变更连同上下游及相应测试一起提交。
+策略来源有效期为 900 ms，本地反馈和控制周期使用 100 ms 检查。观测保留模型状态和原始电机角度，执行器保留原坐标与工具变换。示教和策略共用 `runtime/state/can1-control.lock`。[策略时限](../openarm_control/policy/limits.py) · [硬件与标定](../hardware/硬件说明.md)
 
-配置集中在config，视频位于仓库工作目录videos/latest。每轮覆盖latest，单独副本使用save-videos保存。包内源码快照按新路径绑定；vendor保留原字节。
+## 配置、结果与证据
 
-历史分析和旧验收工具可从首个提交恢复。当前结构调整未部署到机器人，未启动电机。
+- `config/` 存放任务、标定、模型和基线定义；`vendor/frozen_robot/` 保留按哈希核对的底层文件。安装后的基线清单位于 `runtime/pi-control/baseline_manifest.json`。[配置目录](../config/) · [现场运行环境](../runtime/运行说明.md)
+- Ubuntu 示教原始数据写在现场工程的 `数据与回放/原始数据集/`。策略录像覆盖 `数据与回放/videos/latest/`，需要保留某一轮时使用 `save-videos`。[采集、归档与导出](data_collection.md)
+- 历轮实机结果与软件验证按试验分别记录。[抓取和键盘试验记录](status.md)

@@ -1,7 +1,7 @@
 #!/bin/bash
 set -u
 
-lock=/home/timesame/openarm-pi-control/runtime/state/can1-control.lock
+lock="$HOME/openarm-pi-control/runtime/state/can1-control.lock"
 interface=/sys/class/net/can1
 
 can1_is_up() {

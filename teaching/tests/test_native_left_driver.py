@@ -335,8 +335,7 @@ class DriverTests(unittest.TestCase):
         time.sleep(.001)
         self.assertEqual(d.sample.sample_time_ns,stamp)
     def test_canonical_can1_lock_path(self):
-        self.assertEqual(str(CAN1_LOCK).replace("\\","/"),
-            "/home/timesame/openarm-pi-control/runtime/state/can1-control.lock")
+        self.assertEqual(CAN1_LOCK, Path.home() / "openarm-pi-control/runtime/state/can1-control.lock")
 
 
     def test_stale_command_generation_blocks_even_with_fresh_can(self):

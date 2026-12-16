@@ -16,7 +16,7 @@ from openarm_driver.driver import SingleArmDriver
 
 from .left_reply_audit import NativeReplyAudit, SafetyFault, UnsentCommandExpired
 
-CAN1_LOCK = Path("/home/timesame/openarm-pi-control/runtime/state/can1-control.lock")
+CAN1_LOCK = Path.home() / "openarm-pi-control/runtime/state/can1-control.lock"
 MOTOR_TYPES = ["DM8009", "DM8009", "DM4340", "DM4340",
                "DM4310", "DM4310", "DM4310", "DM4310"]
 # Rated gearbox output torque in OpenArm's motor specifications.

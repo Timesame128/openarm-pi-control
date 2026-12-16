@@ -71,7 +71,7 @@ def install_field_can_lock(repo, site, *, check_only=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo-root", type=Path, default=Path(__file__).resolve().parents[1])
-    parser.add_argument("--robot-root", type=Path, default=Path.home() / "openarm_reproduce_20261017")
+    parser.add_argument("--robot-root", type=Path, default=Path.home() / "openarm-field")
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
     print(install_field_can_lock(args.repo_root.resolve(strict=True),

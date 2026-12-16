@@ -1,3 +1,4 @@
+import json
 import os
 import sys
 import tempfile
@@ -9,11 +10,13 @@ from unittest.mock import Mock, patch
 import numpy as np
 
 from test_left_collection import Bus, module
+from openarm_tools.openarm_teach import realsense_intrinsics
 
 
 class CollectionCameraTests(unittest.TestCase):
     def test_main_selects_only_unique_realsense_rgb_capture_interface(self):
-        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {}, clear=True):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {}, clear=True), \
+                patch.dict(sys.modules, {"dora": types.SimpleNamespace(Node=Mock())}):
             camera = module("capture_rgb", "../src/openarm_tools/openarm_teach/wrist_camera.py")
             root = Path(tmp)
 
@@ -36,11 +39,12 @@ class CollectionCameraTests(unittest.TestCase):
             self.assertEqual(camera.main_camera_device(root), "/dev/video4")
 
     def test_each_view_uses_its_device_and_timestamps_after_read(self):
-        for view, device, width, height, fps in (
-            ("main", "/dev/video4", 640, 480, 15),
-            ("wrist_left", "/dev/v4l/by-id/usb-Arducam_Arducam_B0495__USB3_2.3MP_-video-index0", 960, 600, 10),
+        for view, device, width, height, fps, factory in (
+            ("main", "/dev/video4", 640, 480, 15, False),
+            ("main", "/dev/video4", 640, 480, 15, True),
+            ("wrist_left", "/dev/v4l/by-id/usb-Arducam_Arducam_B0495__USB3_2.3MP_-video-index0", 960, 600, 10, False),
         ):
-            with self.subTest(view=view):
+            with self.subTest(view=view, factory=factory):
                 cap = Mock()
                 props = {}
                 cap.set.side_effect = props.__setitem__
@@ -60,13 +64,17 @@ class CollectionCameraTests(unittest.TestCase):
                     cv.imencode.assert_not_called()
                     return 1700000000000123456
 
+                intrinsics = {"image_size": [width, height], "intrinsics_source": {"serial": "camera-4"}}
+                args = ["rgb", "--view", view] + (["--factory-intrinsics"] if factory else [])
                 with patch.dict(sys.modules, {"cv2": cv, "dora": types.SimpleNamespace(Node=lambda: bus)}), \
                         patch.dict(os.environ, {"OPENARM_MAIN_CAPTURE_PATH": "/dev/video4"}, clear=True), \
-                        patch.object(sys, "argv", ["rgb", "--view", view]):
+                        patch.object(sys, "argv", args), \
+                        patch.object(realsense_intrinsics, "read_factory_rgb_intrinsics", return_value=intrinsics) as read:
                     camera = module("capture_rgb", "../src/openarm_tools/openarm_teach/wrist_camera.py")
                     with patch.object(camera.time, "time_ns", timestamp):
                         camera.main()
-                cv.VideoCapture.assert_called_once_with(device, cv.CAP_V4L2)
+                expected_device = str(Path(device).resolve()) if factory else device
+                cv.VideoCapture.assert_called_once_with(expected_device, cv.CAP_V4L2)
                 self.assertEqual((props[2], props[3], props[4]), (width, height, fps))
                 cap.release.assert_called_once()
                 key, encoded, meta = bus.outputs[0]
@@ -74,3 +82,9 @@ class CollectionCameraTests(unittest.TestCase):
                 self.assertNotIn("timestamp", meta)
                 self.assertEqual((meta["capture_time_ns"], meta["width"], meta["height"], meta["encoding"]),
                                  (1700000000000123456, width, height, "jpeg"))
+                if factory:
+                    read.assert_called_once_with(expected_device, (width, height), fps)
+                    self.assertEqual(json.loads(meta[realsense_intrinsics.RGB_INTRINSICS_METADATA]), intrinsics)
+                else:
+                    read.assert_not_called()
+                    self.assertNotIn(realsense_intrinsics.RGB_INTRINSICS_METADATA, meta)

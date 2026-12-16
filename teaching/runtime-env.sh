@@ -1,7 +1,7 @@
 #!/bin/sh
 # Source from a launcher after setting deploy to the absolute teaching directory.
 set -eu
-site="${OPENARM_ROBOT_ROOT:-$HOME/openarm_reproduce_20261017}"
+site="${OPENARM_ROBOT_ROOT:-$HOME/openarm-field}"
 installed="$deploy/../runtime"
 if [ -n "${OPENARM_TEACHING_VENV:-}" ]; then
     venv=$OPENARM_TEACHING_VENV
@@ -9,10 +9,8 @@ elif [ -x "$deploy/.venv/bin/python" ]; then
     venv=$deploy/.venv
 elif [ -n "${VIRTUAL_ENV:-}" ]; then
     venv=$VIRTUAL_ENV
-elif [ -x "$installed/site/bin/python" ]; then
-    venv=$installed/site
 else
-    venv=$site/.venv
+    venv=$installed/site
 fi
 if [ -x "$venv/bin/python" ]; then
     export PATH="$venv/bin:$PATH"
@@ -22,7 +20,7 @@ for package in "$deploy"/nodes/*/src "$deploy"/lib/*/src; do
     paths="$paths:$package"
 done
 # The site environment uses a separate directory for Pillow and filelock.
-if [ "$venv" -ef "$installed/site" ] || [ "$venv" -ef "$site/.venv" ] || [ "$venv" = "$site/.venv" ]; then
+if [ "$venv" -ef "$installed/site" ]; then
     if [ -d "$installed/teaching-deps" ]; then
         paths="$paths:$installed/teaching-deps"
     elif [ -d "$site/left-keyboard-posforce-1bbed656/deps" ]; then

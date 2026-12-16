@@ -6,4 +6,4 @@ frozen_robot保留95项基线文件的原相对路径和字节，与config/basel
 python -m openarm_control verify-baseline --robot-root vendor/frozen_robot
 ```
 
-新开发在src/openarm_control进行。修改冻结文件需同步处理原计划、验收和准备的绑定关系。
+新开发在openarm_control进行。修改冻结文件需同步处理原计划、验收和准备的绑定关系。

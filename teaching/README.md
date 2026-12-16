@@ -2,17 +2,20 @@
 
 **左手柄控制左臂，右手柄控制右臂。** 双手预览分别计算两臂的虚拟末端位姿和夹爪开度。本机尚未载入右臂标定，现场示教只开放左臂。右手柄不会接管左臂或触发左臂录制。
 
-当前现场只有 VR 遥操。Ubuntu 的入口是 `~/openarm-field/示教采录/VR示教.sh`，桌面入口是「OpenArm PICO VR」。原键盘、手拖、手拖回放和手拖版方块入盒入口已停用。π 自主策略、旧数据与离线回放独立保留。
+首次使用请先按[仓库安装说明](../README.md#在-ubuntu-上首次安装)建立示教环境。从仓库根目录执行以下命令，先检查配置，再连接头显做双手预览。预览不启动机械臂或相机。现有现场也可通过桌面入口「OpenArm PICO VR」打开窗口。
+
+```sh
+sh teaching/vr.sh --check --input pico
+sh teaching/vr.sh --preview --input pico
+```
 
 ## OpenArm 控制接口
 
-在 Ubuntu 仓库根目录执行以下命令，查看 CAN 接口、启用状态、CAN FD、收发统计、建议配对和两侧配置。命令只读取系统和配置文件，不打开 CAN，不使能电机。
+示教脚本自动加载 [控制 API](../src/openarm_motor_manager/api.py)。单独检查 Python 能否导入时，在仓库根目录运行下列命令。
 
 ```sh
-./runtime/site/bin/python -B -m openarm_motor_manager
+PYTHONPATH=src teaching/.venv/bin/python -B -c 'import openarm_motor_manager, openarm_can'
 ```
-
-示教环境直接加载 [控制 API](../src/openarm_motor_manager/api.py)。重建虚拟环境时，在仓库根目录将 `src/openarm_motor_manager` 链接到该环境的 `site-packages/openarm_motor_manager`。现有的 VR、PICO 和导出入口保持不变。
 
 ### 按职责查找实现
 
@@ -55,7 +58,7 @@ left, right = LeftArm(), RightArm()  # 只加载各侧配置
 ## 官方 PICO APK 无线连接（默认）
 
 1. 在 PICO 上安装 [OpenArmX 官方应用 openarmx_vr_pico.apk](https://github.com/openarmx/openarmx_teleop_vr_apk/blob/6.0_basic/README_CN.md)。只需安装一次，运行时可以拔掉 USB。电脑与头显连接同一个允许设备互访的 Wi-Fi。
-2. 在 Windows 双击 [PICO-WiFi.cmd](PICO-WiFi.cmd)，默认接收头显 `172.20.66.57` 的数据，无需输入地址。保留转发窗口。如果头显地址变了，在 PICO 的 Wi-Fi 详情中查看新地址，在脚本所在目录用 PowerShell 运行 `.\PICO-WiFi.cmd --headset 新地址`。
+2. 在 Windows 双击 [PICO-WiFi.cmd](PICO-WiFi.cmd)，默认接收原现场头显 `172.20.66.57` 的数据。换机时用 `.\PICO-WiFi.cmd --headset 头显地址 --ubuntu 虚拟机地址` 指定两端的实际 IPv4 地址。保留转发窗口。如果头显地址变了，在 PICO 的 Wi-Fi 详情中查看新地址，在脚本所在目录用 PowerShell 运行 `.\PICO-WiFi.cmd --headset 新地址`。
 3. 在 PICO 打开 `openarmx_vr_pico`，在 ROS 主机 IP 栏输入**转发窗口显示的电脑地址**并确认。端口为 UDP 5100。可使用夹爪模式（AIM），先松开两侧握把。
 4. 在 Ubuntu 桌面打开「OpenArm PICO VR」，选「官方 PICO APK · 无线」，点「双手预览」。Ubuntu 终端应分别显示两只手的跟随状态、XYZ、夹爪开度和全局速度档。预览没有相机或电机访问。结束预览按 Ctrl+C。现场示教使用相同的无线输入，仍由 Ubuntu 窗口授权和使能。
 
@@ -150,6 +153,8 @@ Ubuntu 示教窗口以 10 Hz 更新八轴角度、速度、力矩、反馈年龄
 采录写入 `~/openarm-field/数据与回放/原始数据集/<数据集名>/episodes/<段号>/`。默认名称 `left_arm_vr_rgb_dual`，元数据标识 `OpenArmVRCollection`。同名续录核对采录方式和任务指令。主相机、腕相机、实测关节和已派发目标沿用原时间戳和文件格式，成功段使用 [export.sh](export.sh) 导出到新的训练目录。
 
 ## 源码与检查
+
+运行测试前，在仓库根目录执行 `uv pip install --python teaching/.venv/bin/python pytest`。
 
 [运行图](dataflow-left-vr.yaml) 将 [PICO 与 WebXR 桥接](../src/openarm_teleop_vr/openarm_teleop_bridge_vr/)接入[手柄映射](../src/openarm_teleop_vr/openarm_teleop_vr/vr_pose.py)和[示教节点](../src/openarm_teleop_vr/openarm_teleop_vr/vr_node.py)。[头显页面](collection/vr.html)保留在部署目录。[双相机与记录器](../src/openarm_tools/openarm_teach/)采集数据，[LeRobot 导出模块](../src/openarm_vla/openarm_lerobot/)生成训练集。现场 Python 与 Dora 环境由 [runtime-env.sh](runtime-env.sh) 加载，共用 `runtime/state/can1-control.lock`。
 

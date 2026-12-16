@@ -449,7 +449,8 @@ class FieldPreflightError(SafetyFault):
 
 def read_field_plan(*, dataset=None, prompt=None):
     """Read the current field configuration without acquiring a CAN driver."""
-    config = openarm_driver.Config(str(config_path()))
+    profile = config_path()
+    config = openarm_driver.Config(str(profile))
     config._config["gripper_posforce"] = True
     config.vr_empty_confirmed = False
     settings = config._config["left_safe"]
@@ -487,7 +488,8 @@ def read_field_plan(*, dataset=None, prompt=None):
                 missing.append(label)
     if missing:
         raise FieldPreflightError("使能前检查未通过，缺少" + "、".join(missing))
-    return config, SupportPlan(**plan_data)
+    calibration = (profile.parent / plan_data["calibration_reference"]).resolve()
+    return config, SupportPlan(**dict(plan_data, calibration_reference=str(calibration)))
 
 
 def open_field_driver():

@@ -16,5 +16,5 @@ video = ["opencv-python"]
 openarm-control = "openarm_control.cli:main"
 
 [tool.setuptools.packages.find]
-where = ["src"]
+where = ["."]
 include = ["openarm_control", "openarm_control.*"]

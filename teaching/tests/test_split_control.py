@@ -144,7 +144,7 @@ def test_arm_smoother_consumes_seven_angle_ack_without_any_jaw_event():
     assert motion[1][0] > motion[0][0]
 
 def test_posforce_write_ack_is_never_a_mode_readback():
-    from itertools import count
+    import time
     import pytest
     from dora_openarm.left_reply_audit import NativeReplyAudit, SafetyFault
     for include_readback in (True, False):
@@ -152,14 +152,14 @@ def test_posforce_write_ack_is_never_a_mode_readback():
         audit.sdk = fixtures.native.sdk
         audit.sock = object()
         audit.expected_modes = (1,)*7+(4,)
-        audit.monotonic = count(0., .001).__next__
-        audit.clock_ns = count(1_000_000, 10_000).__next__
+        audit.monotonic = time.monotonic
+        audit.clock_ns = time.time_ns
         frames = [(7, bytes.fromhex("0800550a04000000"))]
         frames += [(i, bytes([i+1,0,0x33,10,v,0,0,0])) for i,v in enumerate(audit.expected_modes)
                    if i != 7 or include_readback]
         def receive():
             if frames:
-                return (*frames.pop(0), audit.clock_ns())
+                return (*frames.pop(0), time.time_ns())
         audit._receive = receive
         with patch("dora_openarm.left_reply_audit.select.select", return_value=([audit.sock],[],[])):
             if include_readback:

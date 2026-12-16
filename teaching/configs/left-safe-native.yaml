@@ -171,7 +171,7 @@ vr_support_plan:
   # Stop advancing on closing contact. The independent feedback stop remains 2.50 Nm.
   gripper_contact_torque_nm: 1.00
   ramp_steps: 2  # Two native feedback/hold cycles at identical gains and zero FF.
-  calibration_reference: /home/timesame/openarm-pi-control/config/field-calibration/official_joint_calibration.json
+  calibration_reference: ../../config/field-calibration/official_joint_calibration.json
   loaded_support_reference: null
   fault_handoff_reference: null
 

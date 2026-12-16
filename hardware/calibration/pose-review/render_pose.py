@@ -19,7 +19,7 @@ import numpy as np
 from scipy.spatial.transform import Rotation
 
 REPO = Path(__file__).resolve().parents[3]
-FIELD_ROOT = Path(os.environ.get('OPENARM_ROBOT_ROOT', Path.home() / 'openarm_reproduce_20261017')).expanduser()
+FIELD_ROOT = Path(os.environ.get('OPENARM_ROBOT_ROOT', Path.home() / 'openarm-field')).expanduser()
 ADAPTER = REPO / 'config/export-runtime/pi_left_adapter_20261019'
 sys.path.insert(0, str(ADAPTER))
 from adapter import BASE, TCP, JOINTS, LeftArmModel, origin
@@ -112,7 +112,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--measurement', required=True, type=Path)
     parser.add_argument('--description', type=Path,
-                        default=Path('/home/timesame/ros2_ws/src/openarm_description'))
+                        default=Path.home() / 'ros2_ws/src/openarm_description')
     args = parser.parse_args()
     record = json.loads(args.measurement.read_text())
     if (record.get('schema') != 'openarm_left_physical_measurement_v1'

@@ -43,7 +43,7 @@
       "extracted_sha256": "462a13c6f58d6d996b9aacb0b2de9574e199d02fb1379b30dcd08ae724818731"
     }
   ],
-  "destination": "src/openarm_control/compat/dora_collection.py",
+  "destination": "openarm_control/compat/dora_collection.py",
   "destination_sha256": "0fab131ea484cafc96cb7dd59f7d8fde37a40483805203c5e2c980dcd0f5c594",
   "hardware_runtime_copied": false
 }

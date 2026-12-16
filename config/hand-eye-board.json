@@ -1,0 +1,8 @@
+{
+  "board": {
+    "squares": [7, 5],
+    "square_length_m": 0.026957,
+    "marker_length_m": 0.0194,
+    "dictionary": "DICT_4X4_50"
+  }
+}

@@ -5,7 +5,6 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -24,6 +23,9 @@ CAMERA = "ros2_multicam_20261019"
 CAPTURE = "ros2_flow_20261019"
 GRAVITY = "pi_left_peer_recovery_20261020"
 CLIENT = "pi_checkpoint_bridge_20261019"
+CAMERA_PROFILE = Path(CAMERA) / "camera_profiles.json"
+SCENE_DIRECTORY = Path(SCENE) / "approach_preparation/scene"
+SHARED_SCENE_CONFIGS = ("selected_initialization.json", "task_scene.json")
 GRAVITY_MODEL = GRAVITY + "/src/openarm_left_peer_recovery/model/peer_inertial.xml"
 TAGGED_SOURCES = (
     OFFLINE + "/offline_adapter.py", SCENE + "/task_scene.py", CONTACT + "/contact_control.py",
@@ -59,7 +61,7 @@ def stage_resources(staging, repo, field):
     camera_profiles = repo / "config/field-camera-profiles.json"
     if hashlib.sha256(camera_profiles.read_bytes()).hexdigest() != "aed32456d44c1555a1cbd30ee9cb608514f587ca12fa507ff5846e65d39a43cc":
         raise ValueError("Field camera profiles differ from the verified installation")
-    shutil.copy2(camera_profiles, staging / "modules" / CAMERA / "camera_profiles.json")
+    symlink(staging / "modules" / CAMERA_PROFILE, camera_profiles)
     symlink(staging / "modules" / GRAVITY_MODEL, repo / "config/field-model/peer_inertial.xml")
 
     entries = {}
@@ -77,20 +79,33 @@ def stage_resources(staging, repo, field):
     # Both native and historical consumers must continue using the same lock inode.
     entries["left_arm_commissioning"] = env / "state"
     symlink(staging / "modules" / CLIENT / ".venv", env / "policy-client")
-    materialize_field_scene(repo, staging / "modules" / SCENE / "approach_preparation/scene")
+    scene = staging / "modules" / SCENE_DIRECTORY
+    materialize_field_scene(repo, scene)
+    for name in SHARED_SCENE_CONFIGS:
+        original = repo / "config/export-runtime" / SCENE_DIRECTORY / name
+        generated = scene / name
+        if generated.read_bytes() != original.read_bytes():
+            raise ValueError("The field scene requires a generated copy: " + name)
+        generated.unlink()
+        generated.symlink_to(original)
     return entries
 
 
 def previous_resources(staged, field, site):
     """Upgrade only files and links from a known previous installation."""
-    scene = Path("modules") / SCENE / "approach_preparation/scene"
-    gravity = Path("modules") / GRAVITY_MODEL
+    modules = Path("modules")
+    scene = modules / SCENE_DIRECTORY
     previous = []
-    if (field / scene).is_symlink() and (field / scene).readlink() == site / SCENE / "approach_preparation/scene":
-        previous.append(scene)
-    target = field / gravity
-    if not target.is_symlink() and target.is_file() and target.read_bytes() == (staged / gravity).read_bytes():
-        previous.append(gravity)
+    copies = [modules / GRAVITY_MODEL, modules / CAMERA_PROFILE]
+    if (field / scene).is_symlink():
+        if (field / scene).readlink() == site / SCENE_DIRECTORY:
+            previous.append(scene)
+    else:
+        copies.extend(scene / name for name in SHARED_SCENE_CONFIGS)
+    for relative in copies:
+        target = field / relative
+        if not target.is_symlink() and target.is_file() and target.read_bytes() == (staged / relative).read_bytes():
+            previous.append(relative)
     return previous
 
 
@@ -119,7 +134,7 @@ def install(repo, site, check_only=False):
     if not (env / "site/bin/python").is_file() or not (env / "policy-client/bin/python").is_file():
         raise FileNotFoundError("The installed site and π-client environments must be present in " + str(env))
     install_field_can_lock(repo, site, check_only=check_only)
-    sys.path.insert(0, str(repo / "src"))
+    sys.path.insert(0, str(repo))
     with tempfile.TemporaryDirectory(prefix=".pi-resources-", dir=None if check_only else env) as tmp:
         staged = Path(tmp) / "field"
         staged.mkdir()
@@ -175,7 +190,7 @@ def install(repo, site, check_only=False):
                  " from openarm_control.runtime.review_inputs import FIELD_REVIEW,load_review_inputs;"
                  " load_review_inputs(FIELD_REVIEW);"
                  " print(json.dumps(verify_manifest(sys.argv[1])))", str(field / "baseline_manifest.json")],
-                cwd=repo, env=dict(os.environ, PYTHONPATH=str(repo / "src"), PYTHONDONTWRITEBYTECODE="1")))
+                cwd=repo, env=dict(os.environ, PYTHONPATH=str(repo), PYTHONDONTWRITEBYTECODE="1")))
             if not result["passed"] or result["files_checked"] != 95:
                 raise ValueError("Frozen controls failed validation: " + str(result["errors"]))
         except BaseException:
@@ -196,7 +211,7 @@ def install(repo, site, check_only=False):
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--robot-root", type=Path, default=Path.home() / "openarm_reproduce_20261017")
+    parser.add_argument("--robot-root", type=Path, default=Path.home() / "openarm-field")
     parser.add_argument("--repo-root", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--check", action="store_true", help="Verify the existing install and hashes.")
     args=parser.parse_args()

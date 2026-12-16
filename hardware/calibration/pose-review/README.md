@@ -6,11 +6,11 @@
 
 ## 本次结果
 
-- 该次复核保存的 [测量 JSON](/home/timesame/openarm_reproduce_20261017/数据与回放/姿态核查/runs/20261019T145327Z_1f602a15/measurement.json)。
+- 该次复核保存的 [测量 JSON](/home/timesame/openarm-field/数据与回放/姿态核查/runs/20261019T145327Z_1f602a15/measurement.json)。
 - 8 电机反馈稳定，原始 CAN 审计通过且全部停用。各轴采样峰峰值最大约 0.000382 rad。
 - 官方描述仓库：`/home/timesame/ros2_ws/src/openarm_description`，`main` 分支；检查时工作区干净。
 - 展开模型 SHA256：`a73d05e312b4bd617284e99f9f61e90bebc3cdb7d5a870d7c90c888fdc8f0804`，与采集时相同。
-- 结果保存在 [姿态复核报告](/home/timesame/openarm_reproduce_20261017/数据与回放/姿态核查/runs/20261019T145327Z_1f602a15/pose_review.json)。此前单独保存的 PNG 已清理。
+- 结果保存在 [姿态复核报告](/home/timesame/openarm-field/数据与回放/姿态核查/runs/20261019T145327Z_1f602a15/pose_review.json)。此前单独保存的 PNG 已清理。
 - 绘图所用逐链接变换与原有 FK、采集记录的末端变换在 `1e-10` 容差内一致；全部网格解析成功。
 
 图中左侧是 URDF 几何坐标 `q=0`；中间是假定“关节角等于电机反馈、方向和偏移暂取默认值”时的当前姿态。手指网格使用名义零角，仅作为外形示意，不能当作实测开度。右侧桌面高度也只是示意。

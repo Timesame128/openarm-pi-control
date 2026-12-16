@@ -1,4 +1,5 @@
 import argparse
+import json
 import os
 import time
 from pathlib import Path
@@ -32,7 +33,9 @@ def main_camera_device(sys_video=Path("/sys/class/video4linux")):
 def main():
     parser = argparse.ArgumentParser(description="Record a native-resolution RGB camera through V4L2")
     parser.add_argument("--view", choices=("wrist_left", "main"), default="wrist_left")
-    view = parser.parse_args().view
+    parser.add_argument("--factory-intrinsics", action="store_true")
+    args = parser.parse_args()
+    view = args.view
     if view == "main":
         device = main_camera_device()
         width, height, profile_fps = 640, 480, 15
@@ -43,6 +46,15 @@ def main():
     if fps != profile_fps:
         raise ValueError(f"{view}: expected capture rate {profile_fps} Hz")
     quality = int(os.getenv("JPEG_QUALITY", "90"))
+    intrinsics_metadata = {}
+    if args.factory_intrinsics:
+        if view != "main":
+            parser.error("--factory-intrinsics requires --view main")
+        from openarm_tools.openarm_teach.realsense_intrinsics import RGB_INTRINSICS_METADATA, read_factory_rgb_intrinsics
+
+        device = str(Path(device).resolve())
+        intrinsics = read_factory_rgb_intrinsics(device, (width, height), fps)
+        intrinsics_metadata[RGB_INTRINSICS_METADATA] = json.dumps(intrinsics, allow_nan=False)
 
     cap = cv2.VideoCapture(device, cv2.CAP_V4L2)
 
@@ -137,6 +149,7 @@ def main():
                 "height": int(frame.shape[0]),
                 "primitive": "image",
             })
+            metadata.update(intrinsics_metadata)
 
             node.send_output(
                 "image",

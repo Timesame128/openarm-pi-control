@@ -65,7 +65,7 @@ def install(repo, site, check_only):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--robot-root", type=Path, default=Path.home() / "openarm_reproduce_20261017")
+    parser.add_argument("--robot-root", type=Path, default=Path.home() / "openarm-field")
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
     install(Path(__file__).resolve().parents[1], args.robot_root.resolve(strict=True), args.check)

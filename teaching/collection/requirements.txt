@@ -1,6 +1,6 @@
 fastapi[standard]>=0.141.1
 uvicorn
-opencv-python
+opencv-python==4.11.0.86
 filelock>=3
 PyYAML>=6
 Pillow

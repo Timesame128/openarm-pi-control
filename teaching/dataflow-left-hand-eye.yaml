@@ -1,0 +1,72 @@
+nodes:
+  - id: follower-left
+    path: /usr/bin/env
+    args: python collection/follower.py --vr
+    inputs:
+      command: hand-eye/command
+      finish_return: hand-eye/finish_return
+      jaw_tick:
+        source: dora/timer/millis/20
+        queue_size: 1
+      move_position: smoother/move_position_right
+      request_position:
+        source: dora/timer/millis/100
+        queue_size: 1
+      tick:
+        source: dora/timer/millis/20
+        queue_size: 1
+    outputs: [position, arm_position, smoother_position, jaw_position, action, status, session, dispatch_ack, telemetry]
+  - id: smoother
+    path: /usr/bin/env
+    args: python collection/arm_smoother.py --vr
+    inputs:
+      dispatch_ack: follower-left/dispatch_ack
+      current_position:
+        source: follower-left/smoother_position
+        queue_size: 1
+      target_position:
+        source: hand-eye/target_position
+        queue_size: 1
+      session: follower-left/session
+      finish_return: hand-eye/finish_return
+      tick:
+        source: dora/timer/millis/20
+        queue_size: 1
+    outputs: [move_position_right, status]
+  - id: camera-main
+    path: /usr/bin/env
+    args: python collection/wrist_camera.py --view main --factory-intrinsics
+    inputs:
+      tick:
+        source: dora/timer/millis/66
+        queue_size: 1
+    outputs: [image]
+  - id: camera-wrist-left
+    path: /usr/bin/env
+    args: python collection/wrist_camera.py --view wrist_left
+    inputs:
+      tick:
+        source: dora/timer/millis/100
+        queue_size: 1
+    outputs: [image]
+  - id: hand-eye
+    path: /usr/bin/env
+    args: python -m openarm_tools.openarm_teach.hand_eye_node
+    inputs:
+      session: follower-left/session
+      current_position:
+        source: follower-left/smoother_position
+        queue_size: 1
+      dispatch_ack:
+        source: follower-left/dispatch_ack
+        queue_size: 1
+      camera_main:
+        source: camera-main/image
+        queue_size: 1
+      camera_wrist_left:
+        source: camera-wrist-left/image
+        queue_size: 1
+      tick:
+        source: dora/timer/millis/20
+        queue_size: 1
+    outputs: [command, finish_return, target_position]
